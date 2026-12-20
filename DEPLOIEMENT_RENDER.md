@@ -1,6 +1,6 @@
 # Déployer Helixia sur Render (URL publique permanente)
 
-Le dépôt GitHub est déjà prêt : https://github.com/mamadoukolykeita-arch/cell-id-ai
+Le dépôt GitHub est déjà prêt : https://github.com/mamadoukolykeita-arch/helixia
 
 
 ## Pourquoi le nom « Helixia » ?
@@ -16,17 +16,17 @@ Le nom **Helixia** évoque donc :
 3. Valide l’e-mail de vérification envoyé à ton adresse.
 
 ## 2) Déploiement (une seule action)
-1. Ouvre directement ce lien : https://render.com/deploy?repo=https://github.com/mamadoukolykeita-arch/cell-id-ai
+1. Ouvre directement ce lien : https://render.com/deploy?repo=https://github.com/mamadoukolykeita-arch/helixia
 2. Render détecte automatiquement `render.yaml` (blueprint).
 3. Vérifie qu’il va créer :
-   - une base **Postgres gratuite** `cellid-db`,
-   - le service web `cell-id-ai` (Python, gunicorn).
+   - une base **Postgres gratuite** `helixia-db`,
+   - le service web `helixia-app` (Python, gunicorn).
 4. Clique **Apply**.
 
 Le build installe les dépendances, initialise la base Postgres et entraîne les modèles IA.
 
 ## 3) URL permanente
-L’URL s’affiche dans le tableau de bord Render : `https://cell-id-ai.onrender.com` (ou équivalent).
+L’URL s’affiche dans le tableau de bord Render : `https://helixia-app.onrender.com` (déjà déployé).
 Elle ne change pas et fonctionne sur téléphone, ordinateur et chez tes amis, même quand ton Mac est éteint.
 
 - Plan gratuit : le service peut se mettre en veille après inactivité ; le premier chargement prend ~30-60 s.
@@ -42,5 +42,5 @@ flask --app app create-admin ton@email.com
 - `render.yaml` utilise une **base Postgres managée** (`fromDatabase`) : les données survivent aux redéploiements.
 - Un seul worker gunicorn avec 4 threads : le limiteur de débit en mémoire reste cohérent.
 - `SECRET_KEY` est généré une fois par Render puis conservé ; `FORCE_HTTPS=1` active les cookies sécurisés.
-- Pour les e-mails « mot de passe oublié », ajoute les variables `SMTP_*` dans Render (voir `.env.example`). Sans elles, le lien s’affiche à l’écran.
+- Pour les e-mails « mot de passe oublié », ajoute les variables `SMTP_*` dans Render (voir `.env.example`). Sans elles, aucun mail n’est envoyé en production.
 - Ne commite jamais ton fichier `.env` (déjà ignoré par `.gitignore`).

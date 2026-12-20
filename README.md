@@ -12,8 +12,8 @@ Le nom **Helixia** évoque donc :
 - l’**identité génétique** (ce que les profils STR permettent de comparer) ;
 - une approche **moderne et lisible** de l’analyse biologique (la terminaison « -ia » donne un nom court, mémorisable, adapté à une application mobile).
 ## Lien public / mobile
-- **Lien permanent (Render, 24h/24, même Mac éteint)** : https://cell-id-ai.onrender.com (après déploiement).
-- **Lien temporaire** : voir `/tmp/cellid_public_url.txt` / raccourci Bureau `HELIXIA-PUBLIC.webloc` (dépend du Mac allumé ; change à chaque redémarrage du tunnel).
+- **Lien permanent (Render, 24h/24, même Mac éteint)** : https://helixia-app.onrender.com (déjà en ligne).
+- **Lien temporaire** : voir `/tmp/helixia_public_url.txt` / raccourci Bureau `HELIXIA-PUBLIC.webloc` (dépend du Mac allumé ; change à chaque redémarrage du tunnel).
 
 Déploiement permanent : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA (mobile, installable : Safari → Sur l’écran d’accueil / Chrome → Installer l’application).
 
@@ -25,7 +25,7 @@ Déploiement permanent : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA (mo
 
 ## Démarrage local
 ```bash
-cd cell-id-ai
+cd helixia
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # adapter SECRET_KEY

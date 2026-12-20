@@ -7,12 +7,12 @@ echo "=== Helixia : lien public ==="
 
 if ! lsof -tiTCP:5001 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Démarrage de l'application locale..."
-  nohup ./venv/bin/python -m flask --app app run --host 0.0.0.0 --port 5001 > /tmp/cellid_app.log 2>&1 &
+  nohup ./venv/bin/python -m flask --app app run --host 0.0.0.0 --port 5001 > /tmp/helixia_app.log 2>&1 &
   sleep 3
 else
   echo "Application locale déjà active."
 fi
 
-chmod +x cellid_tunnel.sh
+chmod +x helixia_tunnel.sh
 pkill -f "cloudflared tunnel --url http://127.0.0.1:5001" >/dev/null 2>&1 || true
-./cellid_tunnel.sh
+./helixia_tunnel.sh

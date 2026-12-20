@@ -2,7 +2,7 @@
 # Dans le dashboard PythonAnywhere > Web > "WSGI configuration file", remplace le contenu par :
 # (adapte TON_UTILISATEUR et le chemin)
 import sys, os
-project = '/home/TON_UTILISATEUR/cell-id-ai'
+project = '/home/TON_UTILISATEUR/helixia'
 if project not in sys.path:
     sys.path.insert(0, project)
 os.environ.setdefault('DATABASE_URL', 'sqlite:////home/TON_UTILISATEUR/cellid.db')

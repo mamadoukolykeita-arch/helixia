@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Copie le lien public courant sur le Bureau (à double-cliquer après un redémarrage du Mac).
-u=$(cat /tmp/cellid_public_url.txt 2>/dev/null)
+u=$(cat /tmp/helixia_public_url.txt 2>/dev/null)
 if [ -z "$u" ]; then
   echo "Lien public indisponible pour le moment. Relance DEMARRER_LIEN_PUBLIC.command."
   exit 1

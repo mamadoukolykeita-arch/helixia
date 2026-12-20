@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Tunnel public Helixia via Cloudflare (HTTP/2, plus fiable que localtunnel).
-# Écrit l'URL courante dans /tmp/cellid_public_url.txt et tente de mettre à jour le Bureau.
-LOG=/tmp/cellid_cf.log
+# Écrit l'URL courante dans /tmp/helixia_public_url.txt et tente de mettre à jour le Bureau.
+LOG=/tmp/helixia_cf.log
 : > "$LOG"
 /opt/homebrew/bin/cloudflared tunnel --url http://127.0.0.1:5001 --protocol http2 --no-autoupdate > "$LOG" 2>&1 &
 pid=$!
@@ -12,7 +12,7 @@ for i in {1..90}; do
   sleep 2
 done
 if [ -n "$url" ]; then
-  printf '%s\n' "$url" > /tmp/cellid_public_url.txt
+  printf '%s\n' "$url" > /tmp/helixia_public_url.txt
   # Le Bureau peut être protégé par macOS pour un LaunchAgent : on ignore l'erreur.
   {
     printf '%s\n' "$url" > "$HOME/Desktop/HELIXIA-LIEN.txt"
