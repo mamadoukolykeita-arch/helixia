@@ -15,8 +15,11 @@ from cellid import engine, ml
 load_dotenv()
 https = os.getenv("FORCE_HTTPS", "0") == "1"
 _db_url = os.getenv("DATABASE_URL", "sqlite:///dev.db")
-if _db_url.startswith("postgres://"):  # Render fournit postgres://, SQLAlchemy exige le driver explicite
+# Render fournit postgres:// ou postgresql:// ; on force le driver psycopg2 (installé).
+if _db_url.startswith("postgres://"):
     _db_url = _db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+elif _db_url.startswith("postgresql://"):
+    _db_url = _db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 app = Flask(__name__)
 app.config.update(
     SECRET_KEY=os.getenv("SECRET_KEY") or os.urandom(32).hex(),
