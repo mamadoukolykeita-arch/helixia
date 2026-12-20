@@ -124,7 +124,7 @@ async function exportCsv(){
   const esc = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
   const csv = [cols.join(',')].concat(rows.map(row => cols.map(c => esc(row[c])).join(','))).join('\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cellid_historique.csv';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_historique.csv';
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
 }
 const ex = document.getElementById('exportCsv'); if(ex) ex.onclick = exportCsv;

@@ -139,7 +139,7 @@ def send_mail(to, subject, body):
         return False
     port = int(os.getenv("SMTP_PORT", "587"))
     user, pwd = os.getenv("SMTP_USER", ""), os.getenv("SMTP_PASS", "")
-    sender = os.getenv("SMTP_FROM") or user or "no-reply@cellid.local"
+    sender = os.getenv("SMTP_FROM") or user or "no-reply@helixia.local"
     msg = EmailMessage()
     msg["Subject"] = subject; msg["From"] = sender; msg["To"] = to
     msg.set_content(body)
@@ -416,7 +416,7 @@ def api_report(aid):
     from cellid.report import build_report
     buf = build_report(a, u.email)
     return send_file(buf, mimetype="application/pdf", as_attachment=True,
-                     download_name=f"cellid-rapport-{aid}.pdf")
+                     download_name=f"helixia-rapport-{aid}.pdf")
 
 @app.get("/api/charts")
 @login_required
