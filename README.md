@@ -3,6 +3,14 @@
 Plateforme pédagogique de vérification de concordance génétique entre deux profils STR (13 loci CODIS).
 Le logiciel n'analyse que des profils produits par un laboratoire : données synthétiques ou autorisées uniquement. **Aucun résultat probant juridiquement.**
 
+
+## Pourquoi le nom « Helixia » ?
+**Helixia** vient du mot *helix* (hélice). En biologie, l’ADN possède une structure en **double hélice** : deux brins complémentaires enroulés en spirale, reliés par des paires de bases (A–T, C–G), qui portent l’information génétique. Les profils STR analysés par l’application sont des marqueurs situés sur cet ADN ; les comparer revient à comparer des signatures génétiques issues de cette même molécule.
+
+Le nom **Helixia** évoque donc :
+- la **double hélice de l’ADN** (cœur du thème visuel de l’interface) ;
+- l’**identité génétique** (ce que les profils STR permettent de comparer) ;
+- une approche **moderne et lisible** de l’analyse biologique (la terminaison « -ia » donne un nom court, mémorisable, adapté à une application mobile).
 ## Lien public / mobile
 - **Lien permanent (Render, 24h/24, même Mac éteint)** : https://cell-id-ai.onrender.com (après déploiement).
 - **Lien temporaire** : voir `/tmp/cellid_public_url.txt` / raccourci Bureau `HELIXIA-PUBLIC.webloc` (dépend du Mac allumé ; change à chaque redémarrage du tunnel).

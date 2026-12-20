@@ -2,6 +2,14 @@
 
 Une fois le site ouvert sur une URL **HTTPS** (Render) ou en local, tu peux l’installer sur ton téléphone/ordinateur.
 
+
+## Pourquoi le nom « Helixia » ?
+**Helixia** vient du mot *helix* (hélice). En biologie, l’ADN possède une structure en **double hélice** : deux brins complémentaires enroulés en spirale, reliés par des paires de bases (A–T, C–G), qui portent l’information génétique. Les profils STR analysés par l’application sont des marqueurs situés sur cet ADN ; les comparer revient à comparer des signatures génétiques issues de cette même molécule.
+
+Le nom **Helixia** évoque donc :
+- la **double hélice de l’ADN** (cœur du thème visuel de l’interface) ;
+- l’**identité génétique** (ce que les profils STR permettent de comparer) ;
+- une approche **moderne et lisible** de l’analyse biologique (la terminaison « -ia » donne un nom court, mémorisable, adapté à une application mobile).
 ## Android (Chrome)
 1. Ouvre l’URL de l’application.
 2. Menu Chrome (⋮) → **Installer l’application** (ou bandeau “Ajouter à l’écran d’accueil”).
