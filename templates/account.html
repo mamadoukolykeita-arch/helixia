@@ -34,4 +34,29 @@
     <p class="mu switch"><a href="{{ url_for('home') }}">← Retour au tableau de bord</a></p>
   </div>
 </div>
+
+<div class="g2">
+  <form method="post" action="{{ url_for('delete_my_analyses') }}" class="card gate danger-zone">
+    <p class="eyebrow">Confidentialité</p>
+    <h2>Supprimer mon historique</h2>
+    <p class="mu">Supprime toutes tes analyses enregistrées (empreintes et résultats). Cette action est irréversible.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
+    <button class="btn s danger">Supprimer mon historique</button>
+  </form>
+  <form method="post" action="{{ url_for('delete_my_account') }}" class="card gate danger-zone">
+    <p class="eyebrow">Zone sensible</p>
+    <h2>Supprimer mon compte</h2>
+    <p class="mu">Supprime ton compte et toutes tes analyses. Ton identifiant est retiré des journaux d’audit. Action irréversible.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
+    <button class="btn s danger">Supprimer mon compte</button>
+  </form>
+</div>
+
+<div class="card">
+  <p class="eyebrow">Confidentialité</p>
+  <h2>Données & respect de la vie privée</h2>
+  <p class="mu">CELL-ID AI est un outil pédagogique. Il ne traite que des profils STR que tu fournis volontairement (données synthétiques ou autorisées). Les profils bruts ne sont pas stockés : seules les empreintes SHA-256 et les métriques de résultat sont conservées. Tu peux exporter ou supprimer ton historique et supprimer ton compte à tout moment depuis cette page. Les journaux d’audit conservent les actions de sécurité (sans profil brut).</p>
+</div>
 {% endblock %}

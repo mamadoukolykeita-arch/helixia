@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block nav %}<nav><a href="{{ url_for('home') }}">Accueil</a></nav>{% endblock %}
+{% block body %}
+<div class="card">
+  <p class="eyebrow">Confidentialité</p>
+  <h2>Données & respect de la vie privée</h2>
+  <p class="mu">CELL-ID AI est un outil pédagogique de comparaison de profils STR. Il ne fournit aucun résultat probant juridiquement.</p>
+  <h3>Données traitées</h3>
+  <p class="mu">Les profils STR que vous saisissez ou importez sont utilisés uniquement pour calculer le résultat affiché. <b>Les profils bruts ne sont pas stockés.</b> Seules des empreintes SHA-256 (non réversibles), les métriques de résultat et l’horodatage sont enregistrés dans votre historique.</p>
+  <h3>Compte</h3>
+  <p class="mu">Votre compte contient votre e-mail et un mot de passe haché (bcrypt). Vous pouvez modifier vos identifiants, exporter votre historique, supprimer votre historique ou supprimer votre compte depuis la page <b>Mon compte</b>.</p>
+  <h3>Journaux d’audit</h3>
+  <p class="mu">Les actions de sécurité (connexion, analyse, administration) sont journalisées dans un registre chaîné. Lors de la suppression d’un compte, l’identifiant utilisateur est détaché des journaux.</p>
+  <h3>Cookies</h3>
+  <p class="mu">Un cookie de session sécurisé (HttpOnly, SameSite) est utilisé uniquement pour vous authentifier. Aucun traceur publicitaire n’est utilisé.</p>
+  <h3>Contact</h3>
+  <p class="mu">Pour toute question ou demande liée à vos données, contactez l’administrateur de l’instance.</p>
+</div>
+{% endblock %}

@@ -14,6 +14,8 @@ from cellid import engine, ml
 
 load_dotenv()
 https = os.getenv("FORCE_HTTPS", "0") == "1"
+# En production (HTTPS) on n'affiche jamais le lien de réinitialisation à l'écran.
+SHOW_RESET_LINK = os.getenv("SHOW_RESET_LINK", "0" if https else "1") == "1"
 _db_url = os.getenv("DATABASE_URL", "sqlite:///dev.db")
 # Render fournit postgres:// ou postgresql:// ; on force le driver psycopg2 (installé).
 if _db_url.startswith("postgres://"):
@@ -214,9 +216,12 @@ def forgot_password():
             body = f"Bonjour,\n\nRéinitialisez votre mot de passe CELL-ID AI avec ce lien :\n{link}\n\nCe lien expire dans 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail."
             if send_mail(email, "CELL-ID AI — Réinitialisation du mot de passe", body):
                 flash("Si le compte existe, un lien de réinitialisation a été envoyé par e-mail.", "ok")
-            else:
+            elif SHOW_RESET_LINK:
                 app.logger.warning("[DEMO] Lien de réinitialisation pour %s : %s", email, link)
                 flash(f"Mode démonstration (aucun e-mail configuré) — lien valable 30 min : {link}", "ok")
+            else:
+                app.logger.warning("Réinitialisation demandée pour %s mais SMTP non configuré (lien non affiché).", email)
+                flash("Si un compte existe, un e-mail de réinitialisation sera envoyé lorsque la messagerie est configurée. Contactez un administrateur en attendant.", "err")
         else:
             flash("Si le compte existe, un lien de réinitialisation a été envoyé par e-mail.", "ok")
         return redirect(url_for("forgot_password"))
@@ -268,6 +273,32 @@ def account():
             flash("Compte mis à jour.", "ok"); return redirect(url_for("account"))
     n = Analysis.query.filter_by(user_id=u.id).count()
     return render_template("account.html", user=u, n=n)
+
+@app.post("/account/delete-analyses")
+@login_required
+def delete_my_analyses():
+    u = current_user()
+    if not bcrypt.check_password_hash(u.pw_hash, request.form.get("current_password", "")):
+        flash("Mot de passe actuel incorrect."); return redirect(url_for("account"))
+    n = Analysis.query.filter_by(user_id=u.id).delete(); db.session.commit()
+    log(f"suppression historique ({n} analyse(s))", u.id)
+    flash(f"{n} analyse(s) supprimée(s).", "ok"); return redirect(url_for("account"))
+
+@app.post("/account/delete")
+@login_required
+def delete_my_account():
+    u = current_user()
+    if not bcrypt.check_password_hash(u.pw_hash, request.form.get("current_password", "")):
+        flash("Mot de passe actuel incorrect."); return redirect(url_for("account"))
+    if u.role == "admin" and User.query.filter_by(role="admin", is_active=True).count() <= 1:
+        flash("Impossible de supprimer le dernier compte administrateur actif."); return redirect(url_for("account"))
+    uid, email = u.id, u.email
+    Analysis.query.filter_by(user_id=uid).delete()
+    PasswordReset.query.filter_by(user_id=uid).delete()
+    Audit.query.filter_by(user_id=uid).update({"user_id": None})
+    db.session.delete(u); db.session.commit()
+    log(f"compte supprimé {email}", uid)
+    session.clear(); flash("Votre compte a été supprimé.", "ok"); return redirect(url_for("register"))
 
 @app.post("/api/analyze")
 @limiter.limit("30 per hour")
@@ -405,6 +436,10 @@ def service_worker():
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Service-Worker-Allowed"] = "/"
     return resp
+
+@app.get("/confidentialite")
+def privacy():
+    return render_template("privacy.html")
 
 @app.get("/health")
 def health():

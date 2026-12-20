@@ -3,7 +3,7 @@
 <div class="card gate auth-card narrow">
   <p class="eyebrow">Récupération d’accès</p>
   <h2>Mot de passe oublié</h2>
-  <p class="mu">Saisis l’e-mail de ton compte. Un lien valable 30 minutes sera envoyé. Si aucun service e-mail n’est configuré, le lien s’affiche directement à l’écran (mode démonstration).</p>
+  <p class="mu">Saisis l’e-mail de ton compte. Si un compte existe, un lien de réinitialisation valable 30 minutes sera envoyé.</p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>E-mail<input name="email" type="email" required maxlength="190" autocomplete="username" placeholder="nom@exemple.com"></label>
