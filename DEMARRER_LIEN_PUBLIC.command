@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Démarre l'application CELL-ID AI et son lien public (Cloudflare).
+# Démarre l'application Helixia et son lien public (Cloudflare).
 # À utiliser quand le lien ne répond plus (Mac redémarré, tunnel fermé, etc.).
 cd "$(dirname "$0")" || exit 1
 
-echo "=== CELL-ID AI : lien public ==="
+echo "=== Helixia : lien public ==="
 
 if ! lsof -tiTCP:5001 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Démarrage de l'application locale..."

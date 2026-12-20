@@ -5,7 +5,7 @@
 <div class="card dash-hero">
   <div class="hero-copy">
     <p class="eyebrow">Tableau de bord</p>
-    <h2 class="hero-title" style="font-size:30px;margin-bottom:6px">Bienvenue sur <span>CELL-ID AI</span></h2>
+    <h2 class="hero-title" style="font-size:30px;margin-bottom:6px">Bienvenue sur <span>Helixia</span></h2>
     <p class="mu">Analyse STR, métriques IA, audit sécurisé et interface installable.</p>
   </div>
   <img src="{{ url_for('static', filename='hero-dna.svg') }}" alt="Illustration ADN" class="hero-img">
@@ -33,7 +33,7 @@
 {% endif %}
 <div class="card"><h2>Historique</h2><div class="row" style="margin-bottom:8px"><button class="btn s" id="exportCsv">Exporter CSV</button></div><div id="hist" class="mu"></div></div>
 <meta name="csrf" content="{{ csrf_token() }}">
-<div class="footer-note">CELL-ID AI · interface pédagogique installable (PWA) · données synthétiques ou autorisées uniquement</div>
+<div class="footer-note">Helixia · interface pédagogique installable (PWA) · données synthétiques ou autorisées uniquement</div>
 <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='app.js') }}"></script>
 <style nonce="{{ csp_nonce() }}">
 #metrics table{border-collapse:collapse;margin:6px 0;width:100%}

@@ -1,7 +1,7 @@
 {
-  "name": "CELL-ID AI",
-  "short_name": "CELL-ID",
-  "description": "Vérification de concordance génétique STR (pédagogique).",
+  "name": "Helixia",
+  "short_name": "Helixia",
+  "description": "Helixia — vérification de concordance génétique STR (pédagogique).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,4 +1,4 @@
--- CELL-ID AI : schéma MySQL 8 (utf8mb4). Aucun profil brut n'est stocké : uniquement empreintes et résultats.
+-- Helixia : schéma MySQL 8 (utf8mb4). Aucun profil brut n'est stocké : uniquement empreintes et résultats.
 CREATE DATABASE IF NOT EXISTS cellid CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE cellid;
 CREATE TABLE users (

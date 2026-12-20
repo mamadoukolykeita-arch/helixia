@@ -1,4 +1,4 @@
-# Déployer CELL-ID AI sur Render (URL publique permanente)
+# Déployer Helixia sur Render (URL publique permanente)
 
 Le dépôt GitHub est déjà prêt : https://github.com/mamadoukolykeita-arch/cell-id-ai
 

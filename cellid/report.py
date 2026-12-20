@@ -29,7 +29,7 @@ def build_report(analysis, email):
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=16 * mm,
-                            title="CELL-ID AI — Rapport d'analyse", author="CELL-ID AI")
+                            title="Helixia — Rapport d'analyse", author="Helixia")
     ss = getSampleStyleSheet()
     title = ParagraphStyle("t", parent=ss["Title"], fontSize=20, textColor=NAVY, spaceAfter=2)
     sub = ParagraphStyle("s", parent=ss["Normal"], fontSize=9, textColor=MUTED)
@@ -41,7 +41,7 @@ def build_report(analysis, email):
     def p(text, style=normal):
         return Paragraph(escape(_s(text)), style)
 
-    story = [p("CELL-ID AI", title), p("Rapport d’analyse STR — usage pédagogique", sub), Spacer(1, 6 * mm)]
+    story = [p("Helixia", title), p("Rapport d’analyse STR — usage pédagogique", sub), Spacer(1, 6 * mm)]
 
     info = Table([
         [p("Référence", sub), p(f"#{analysis.id}", normal)],
@@ -115,7 +115,7 @@ def build_report(analysis, email):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
-        canvas.drawString(18 * mm, 10 * mm, "CELL-ID AI · usage pédagogique uniquement")
+        canvas.drawString(18 * mm, 10 * mm, "Helixia · usage pédagogique uniquement")
         canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {doc_.page}")
         canvas.restoreState()
 

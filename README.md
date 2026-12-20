@@ -1,11 +1,11 @@
-# CELL-ID AI — Flask (SQLite local, Postgres en production)
+# Helixia — Flask (SQLite local, Postgres en production)
 
 Plateforme pédagogique de vérification de concordance génétique entre deux profils STR (13 loci CODIS).
 Le logiciel n'analyse que des profils produits par un laboratoire : données synthétiques ou autorisées uniquement. **Aucun résultat probant juridiquement.**
 
 ## Lien public / mobile
 - **Lien permanent (Render, 24h/24, même Mac éteint)** : https://cell-id-ai.onrender.com (après déploiement).
-- **Lien temporaire** : voir `/tmp/cellid_public_url.txt` / raccourci Bureau `CELL-ID-AI-PUBLIC.webloc` (dépend du Mac allumé ; change à chaque redémarrage du tunnel).
+- **Lien temporaire** : voir `/tmp/cellid_public_url.txt` / raccourci Bureau `HELIXIA-PUBLIC.webloc` (dépend du Mac allumé ; change à chaque redémarrage du tunnel).
 
 Déploiement permanent : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA (mobile, installable : Safari → Sur l’écran d’accueil / Chrome → Installer l’application).
 

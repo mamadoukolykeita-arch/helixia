@@ -1,4 +1,4 @@
-"""CELL-ID AI : application Flask sécurisée. Lancer : flask --app app init-db && flask --app app run"""
+"""Helixia : application Flask sécurisée. Lancer : flask --app app init-db && flask --app app run"""
 import os, re, json, hashlib, random, secrets, smtplib, io, click
 from datetime import datetime, timedelta
 from email.message import EmailMessage
@@ -213,8 +213,8 @@ def forgot_password():
                                 expires_at=datetime.utcnow() + timedelta(minutes=30))
             db.session.add(rec); db.session.commit()
             link = url_for("reset_password", token=token, _external=True)
-            body = f"Bonjour,\n\nRéinitialisez votre mot de passe CELL-ID AI avec ce lien :\n{link}\n\nCe lien expire dans 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail."
-            if send_mail(email, "CELL-ID AI — Réinitialisation du mot de passe", body):
+            body = f"Bonjour,\n\nRéinitialisez votre mot de passe Helixia avec ce lien :\n{link}\n\nCe lien expire dans 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail."
+            if send_mail(email, "Helixia — Réinitialisation du mot de passe", body):
                 flash("Si le compte existe, un lien de réinitialisation a été envoyé par e-mail.", "ok")
             elif SHOW_RESET_LINK:
                 app.logger.warning("[DEMO] Lien de réinitialisation pour %s : %s", email, link)

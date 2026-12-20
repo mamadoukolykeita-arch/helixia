@@ -1,11 +1,11 @@
-# Installer CELL-ID AI comme une vraie application (mobile/ordinateur)
+# Installer Helixia comme une vraie application (mobile/ordinateur)
 
 Une fois le site ouvert sur une URL **HTTPS** (Render) ou en local, tu peux l’installer sur ton téléphone/ordinateur.
 
 ## Android (Chrome)
 1. Ouvre l’URL de l’application.
 2. Menu Chrome (⋮) → **Installer l’application** (ou bandeau “Ajouter à l’écran d’accueil”).
-3. L’icône CELL-ID AI apparaît sur l’écran d’accueil et s’ouvre en plein écran.
+3. L’icône Helixia apparaît sur l’écran d’accueil et s’ouvre en plein écran.
 
 ## iPhone (Safari)
 1. Ouvre l’URL de l’application dans Safari.

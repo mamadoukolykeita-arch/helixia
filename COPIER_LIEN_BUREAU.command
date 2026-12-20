@@ -5,8 +5,8 @@ if [ -z "$u" ]; then
   echo "Lien public indisponible pour le moment. Relance DEMARRER_LIEN_PUBLIC.command."
   exit 1
 fi
-printf '%s\n' "$u" > "$HOME/Desktop/CELL-ID-AI-LIEN.txt"
-cat > "$HOME/Desktop/CELL-ID-AI-PUBLIC.webloc" <<XML
+printf '%s\n' "$u" > "$HOME/Desktop/HELIXIA-LIEN.txt"
+cat > "$HOME/Desktop/HELIXIA-PUBLIC.webloc" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>URL</key><string>$u</string></dict></plist>
