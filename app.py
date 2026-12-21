@@ -1,6 +1,10 @@
 """Helixia : application Flask sécurisée. Lancer : flask --app app init-db && flask --app app run"""
 import os, re, json, hashlib, random, secrets, smtplib, io, click
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
+
+def utcnow():
+    # naive UTC for DB compatibility (SQLite/Postgres) while avoiding utcnow() deprecation
+    return datetime.now(UTC).replace(tzinfo=None)
 from email.message import EmailMessage
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, abort, flash, send_file
@@ -31,16 +35,23 @@ app.config.update(
 db = SQLAlchemy(app); bcrypt = Bcrypt(app); csrf = CSRFProtect(app)
 
 def ensure_schema():
-    # migrations légères pour SQLite/dev (create_all ne modifie pas les colonnes existantes)
+    # create missing tables first (safe on SQLite and Postgres)
     db.create_all()
+    # lightweight column migrations (SQLite + Postgres)
     try:
-        cols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(users)")).fetchall()]
-        if cols and 'is_active' not in cols:
-            db.session.execute(db.text("ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"))
-            db.session.commit()
-        acols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(analyses)")).fetchall()]
-        if acols and 'rows_json' not in acols:
-            db.session.execute(db.text("ALTER TABLE analyses ADD COLUMN rows_json TEXT"))
+        eng = db.engine.name
+        if eng == "sqlite":
+            cols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(users)")).fetchall()]
+            if cols and 'is_active' not in cols:
+                db.session.execute(db.text("ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"))
+                db.session.commit()
+            acols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(analyses)")).fetchall()]
+            if acols and 'rows_json' not in acols:
+                db.session.execute(db.text("ALTER TABLE analyses ADD COLUMN rows_json TEXT"))
+                db.session.commit()
+        else:
+            db.session.execute(db.text("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE"))
+            db.session.execute(db.text("ALTER TABLE analyses ADD COLUMN IF NOT EXISTS rows_json TEXT"))
             db.session.commit()
     except Exception:
         db.session.rollback()
@@ -70,7 +81,7 @@ class User(db.Model):
     failed_attempts = db.Column(db.Integer, nullable=False, default=0)
     locked_until = db.Column(db.DateTime)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
 class Analysis(db.Model):
     __tablename__ = "analyses"
@@ -80,7 +91,7 @@ class Analysis(db.Model):
     verdict = db.Column(db.String(120)); identical = db.Column(db.Integer); discordant = db.Column(db.Integer)
     missing = db.Column(db.Integer); log10_lr = db.Column(db.Float); p_value = db.Column(db.Float)
     anomaly = db.Column(db.Integer); ml_json = db.Column(db.Text); rows_json = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
 class PasswordReset(db.Model):
     __tablename__ = "password_resets"
@@ -89,7 +100,7 @@ class PasswordReset(db.Model):
     token_hash = db.Column(db.String(64), unique=True, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     used_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
 class Audit(db.Model):
     __tablename__ = "audit_log"
@@ -97,13 +108,23 @@ class Audit(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"))
     action = db.Column(db.String(190), nullable=False)
     prev_hash = db.Column(db.String(64), nullable=False); hash = db.Column(db.String(64), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+class ReportShare(db.Model):
+    __tablename__ = "report_shares"
+    id = db.Column(db.Integer, primary_key=True)
+    analysis_id = db.Column(db.Integer, db.ForeignKey("analyses.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
 
 def _h(prev, uid, action, ts): return hashlib.sha256(f"{prev}|{uid}|{action}|{ts}".encode()).hexdigest()
 
 def log(action, uid=None):
     last = Audit.query.order_by(Audit.id.desc()).first()
-    prev = last.hash if last else "0" * 64; ts = datetime.utcnow().replace(microsecond=0)
+    prev = last.hash if last else "0" * 64; ts = utcnow().replace(microsecond=0)
     db.session.add(Audit(user_id=uid, action=action[:190], prev_hash=prev, hash=_h(prev, uid, action[:190], ts.isoformat()), created_at=ts))
     db.session.commit()
 
@@ -180,7 +201,7 @@ def register():
 def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower(); pw = request.form.get("password", "")
-        u = User.query.filter_by(email=email).first(); now = datetime.utcnow()
+        u = User.query.filter_by(email=email).first(); now = utcnow()
         if u and not u.is_active:
             log("connexion refusée (compte désactivé)", u.id); flash("Compte désactivé.")
         elif u and u.locked_until and u.locked_until > now: flash("Compte temporairement verrouillé.")
@@ -210,7 +231,7 @@ def forgot_password():
         if u:
             token = secrets.token_urlsafe(32)
             rec = PasswordReset(user_id=u.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
-                                expires_at=datetime.utcnow() + timedelta(minutes=30))
+                                expires_at=utcnow() + timedelta(minutes=30))
             db.session.add(rec); db.session.commit()
             link = url_for("reset_password", token=token, _external=True)
             body = f"Bonjour,\n\nRéinitialisez votre mot de passe Helixia avec ce lien :\n{link}\n\nCe lien expire dans 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail."
@@ -232,7 +253,7 @@ def forgot_password():
 def reset_password(token):
     h = hashlib.sha256(token.encode()).hexdigest()
     rec = PasswordReset.query.filter_by(token_hash=h, used_at=None).first()
-    if not rec or rec.expires_at < datetime.utcnow():
+    if not rec or rec.expires_at < utcnow():
         flash("Lien invalide ou expiré. Demandez-en un nouveau.")
         return redirect(url_for("forgot_password"))
     if request.method == "POST":
@@ -244,7 +265,7 @@ def reset_password(token):
         else:
             u = db.session.get(User, rec.user_id)
             u.pw_hash = bcrypt.generate_password_hash(pw).decode()
-            u.failed_attempts = 0; u.locked_until = None; rec.used_at = datetime.utcnow()
+            u.failed_attempts = 0; u.locked_until = None; rec.used_at = utcnow()
             for other in PasswordReset.query.filter_by(user_id=u.id, used_at=None):
                 other.used_at = rec.used_at
             db.session.commit(); log("mot de passe réinitialisé par lien", u.id)
@@ -370,6 +391,34 @@ def api_analysis_detail(aid):
                    hash_a=a.hash_a, hash_b=a.hash_b, ml=ml_data, rows=rows)
 
 
+@app.post("/api/report/<int:aid>/share")
+@login_required
+def api_report_share(aid):
+    u = current_user()
+    a = Analysis.query.filter_by(id=aid, user_id=u.id).first() or abort(404)
+    token = secrets.token_urlsafe(24)
+    rec = ReportShare(analysis_id=a.id, user_id=u.id,
+                      token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                      expires_at=utcnow() + timedelta(days=7))
+    db.session.add(rec); db.session.commit(); log(f"partage rapport {aid}", u.id)
+    link = url_for('shared_report', token=token, _external=True)
+    return jsonify(url=link, expires_in_days=7)
+
+
+@app.get("/share/report/<token>")
+def shared_report(token):
+    h = hashlib.sha256(token.encode()).hexdigest()
+    rec = ReportShare.query.filter_by(token_hash=h).first()
+    if not rec or rec.expires_at < utcnow():
+        return render_template('error.html', code=404, title="Lien expiré", message="Ce lien de partage est invalide ou expiré."), 404
+    a = db.session.get(Analysis, rec.analysis_id) or abort(404)
+    owner = db.session.get(User, rec.user_id)
+    from cellid.report import build_report
+    buf = build_report(a, owner.email if owner else 'utilisateur')
+    return send_file(buf, mimetype="application/pdf", as_attachment=True,
+                     download_name=f"helixia-rapport-{a.id}.pdf")
+
+
 @app.post("/api/scenario")
 def api_scenario():
     if not current_user(): abort(401)
@@ -384,11 +433,20 @@ def api_admin_train_ml():
     log("entraînement modèles IA", admin.id)
     return jsonify(metrics)
 
+_METRICS_CACHE = {"key": None, "data": None}
+
+def _metrics_payload():
+    key = engine.get_freq_set()
+    if _METRICS_CACHE["key"] != key or _METRICS_CACHE["data"] is None:
+        _METRICS_CACHE["data"] = ml.evaluate()
+        _METRICS_CACHE["key"] = key
+    return _METRICS_CACHE["data"]
+
 @app.get("/api/metrics")
 def api_metrics():
     u = current_user()
     if not u: abort(401)
-    return jsonify(ml.evaluate())
+    return jsonify(_metrics_payload())
 
 @app.get("/api/freq-sets")
 def api_freq_sets():
@@ -404,6 +462,7 @@ def api_freq_set_select():
         engine.set_freq_set(name)
     except ValueError:
         abort(400)
+    _METRICS_CACHE["key"] = None; _METRICS_CACHE["data"] = None
     log(f"jeu de fréquences -> {name}", admin.id)
     return jsonify(active=engine.get_freq_set(), sets=engine.list_freq_sets())
 
@@ -461,13 +520,19 @@ def api_report(aid):
     return send_file(buf, mimetype="application/pdf", as_attachment=True,
                      download_name=f"helixia-rapport-{aid}.pdf")
 
+_CHARTS_CACHE = {"key": None, "data": None}
+
 @app.get("/api/charts")
 @login_required
 def api_charts():
     u = current_user()
     if not u: abort(401)
-    from cellid import charts
-    return jsonify(charts.visualization_data())
+    key = engine.get_freq_set()
+    if _CHARTS_CACHE["key"] != key or _CHARTS_CACHE["data"] is None:
+        from cellid import charts
+        _CHARTS_CACHE["data"] = charts.visualization_data()
+        _CHARTS_CACHE["key"] = key
+    return jsonify(_CHARTS_CACHE["data"])
 
 @app.get("/manifest.webmanifest")
 def manifest():
@@ -607,9 +672,19 @@ def init_db(): ensure_schema(); click.echo("Base initialisée.")
 @app.cli.command("create-admin")
 @click.argument("email")
 def create_admin(email):
+    ensure_schema()
     pw = click.prompt("Mot de passe", hide_input=True, confirmation_prompt=True)
     if not strong(pw): raise click.ClickException("Mot de passe trop faible.")
-    db.session.add(User(email=email.lower(), pw_hash=bcrypt.generate_password_hash(pw).decode(), role="admin")); db.session.commit(); click.echo("Admin créé.")
+    email = email.lower().strip()
+    u = User.query.filter_by(email=email).first()
+    if u:
+        u.role = "admin"; u.is_active = True
+        u.pw_hash = bcrypt.generate_password_hash(pw).decode()
+        u.failed_attempts = 0; u.locked_until = None
+        db.session.commit(); click.echo("Compte existant promu admin (mot de passe mis à jour).")
+        return
+    db.session.add(User(email=email, pw_hash=bcrypt.generate_password_hash(pw).decode(), role="admin"))
+    db.session.commit(); click.echo("Admin créé.")
 
 @app.cli.command("train-ml")
 def train_ml(): click.echo(json.dumps(ml.train(), indent=2, ensure_ascii=False))

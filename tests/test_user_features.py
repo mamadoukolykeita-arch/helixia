@@ -85,6 +85,21 @@ def test_history_detail_and_filters():
     assert f.status_code == 200 and f.get_json()['total'] >= 1
 
 
+def test_share_report_link():
+    c = register_login("share@b.co")
+    s = c.post("/api/scenario", json={"kind": "same"}).get_json()
+    r = c.post("/api/analyze", json=s); assert r.status_code == 200
+    aid = r.get_json()["id"]
+    share = c.post(f"/api/report/{aid}/share")
+    assert share.status_code == 200
+    url = share.get_json()["url"]
+    token = url.rstrip('/').split('/')[-1]
+    # public access (no login)
+    pub = client()
+    pdf = pub.get(f"/share/report/{token}")
+    assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"
+
+
 def test_pdf_report_and_charts():
     c = register_login("pdf@b.co")
     s = c.post("/api/scenario", json={"kind": "same"}).get_json()

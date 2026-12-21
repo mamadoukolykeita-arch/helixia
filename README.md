@@ -18,9 +18,11 @@ Le nom **Helixia** évoque donc :
 Déploiement permanent : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA (mobile, installable : Safari → Sur l’écran d’accueil / Chrome → Installer l’application).
 
 ## Parcours utilisateur
+- **Onboarding guidé** : exemple pré-rempli + guide pour comprendre LR, p-valeur, anomalie et verdict.
 - **Mot de passe oublié** : lien à usage unique valable 30 min. Envoyé par e-mail si `SMTP_*` est configuré. En local (démo) le lien peut s’afficher à l’écran ; en production (`FORCE_HTTPS=1`) il n’est jamais affiché sans SMTP (`SHOW_RESET_LINK`).
 - **Mon compte** : modification e-mail/mot de passe, suppression de l’historique, suppression du compte, export/confidentialité.
-- **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`).
+- **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable.
+- **Historique** : filtres/recherche/pagination, réouverture du détail d’une analyse, export CSV.
 - **Rapport PDF / Graphiques** : rapport téléchargeable par analyse, et graphiques (concordance, ROC, métriques, matrice de confusion).
 
 ## Démarrage local
@@ -35,8 +37,9 @@ flask --app app run --host 0.0.0.0 --port 5001
 Ouvrir http://127.0.0.1:5001
 
 ## Commandes
-- `flask --app app init-db` — crée les tables + admin `admin@cellid.local` / `ChangeMe!2026` (à changer immédiatement).
-- `flask --app app create-admin email@example.com` — promeut un utilisateur existant en admin.
+- `flask --app app init-db` — crée les tables (et applique les petites migrations de schéma).
+- `flask --app app create-admin email@example.com` — crée un admin ou promeut un utilisateur existant en admin (met aussi à jour le mot de passe).
+- `flask --app app train-ml` — entraîne les modèles IA (RF, arbre de décision, régression).
 - `pytest -q` — lance les tests.
 
 ## Configuration

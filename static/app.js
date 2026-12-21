@@ -38,6 +38,8 @@ function renderAnalysis(d, opts={}) {
   const outCard = $('#res'); const o = $('#out'); const pdf = $('#dlPdf');
   outCard.hidden = false; o.textContent = '';
   if (pdf && d.id) { pdf.hidden = false; pdf.href = '/api/report/' + d.id; }
+  const shareBtn = $('#shareReport');
+  if (shareBtn) { shareBtn.hidden = !d.id; shareBtn.dataset.id = d.id || ''; }
   const title = opts.fromHistory ? `Analyse #${d.id} — ${d.date || ''}` : null;
   if (title) o.appendChild(el('p','mu', title));
   const v = el('div', 'verdict'); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
@@ -235,6 +237,20 @@ if (downloadTemplate) downloadTemplate.onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_modele_profil.csv';
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
   statusBox($('#importStatus'), 'Modèle CSV téléchargé. Remplis-le puis importe-le dans A ou B.', 'mu ok');
+};
+
+const shareReport = document.getElementById('shareReport');
+if (shareReport) shareReport.onclick = async () => {
+  const id = shareReport.dataset.id;
+  if (!id) return;
+  setBusy(shareReport, true, 'Création du lien…');
+  try {
+    const d = await post('/api/report/' + id + '/share', {});
+    if (navigator.clipboard && d.url) { try { await navigator.clipboard.writeText(d.url); } catch {} }
+    prompt('Lien de partage (valable 7 jours) — copié si possible :', d.url);
+    statusBox($('#exportStatus'), 'Lien de partage créé (valable 7 jours).', 'mu ok');
+  } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
+  finally { setBusy(shareReport, false); }
 };
 
 const tm = document.getElementById('trainMl'); if (tm) tm.onclick = async () => {
