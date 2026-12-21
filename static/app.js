@@ -1,44 +1,82 @@
-const csrf = document.querySelector('meta[name=csrf]').content;
+const csrfMeta = document.querySelector('meta[name=csrf]');
+const csrf = csrfMeta ? csrfMeta.content : '';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
-const post = (u, b) => fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(b)});
-document.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => { const r = await post('/api/scenario', {kind: b.dataset.sc}); if (r.ok) { const d = await r.json(); $('#ta').value = d.a; $('#tb').value = d.b; } });
+const statusBox = (node, msg, kind='mu') => { if (!node) return; node.className = kind; node.textContent = msg; };
+const setBusy = (btn, busy, label) => {
+  if (!btn) return;
+  if (!btn.dataset.label) btn.dataset.label = btn.textContent.trim();
+  btn.disabled = !!busy;
+  btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+  btn.textContent = '';
+  if (busy) { const sp = el('span', 'spinner'); sp.setAttribute('aria-hidden','true'); btn.appendChild(sp); btn.appendChild(document.createTextNode(' ' + (label || 'Chargement…'))); }
+  else { btn.textContent = btn.dataset.label; }
+};
+async function api(url, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (opts.method && opts.method !== 'GET') headers['X-CSRFToken'] = csrf;
+  if (opts.body && !(opts.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  let r;
+  try { r = await fetch(url, Object.assign({}, opts, { headers })); }
+  catch (e) { throw new Error('Impossible de joindre le serveur. Vérifie ta connexion.'); }
+  const ct = (r.headers.get('content-type') || '');
+  const data = ct.includes('application/json') ? await r.json().catch(() => ({})) : await r.text().catch(() => '');
+  if (!r.ok) {
+    if (r.status === 401) { window.location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('Session expirée.'); }
+    const msg = (data && (data.error || (data.errors && data.errors.join(' · ')))) || (typeof data === 'string' && data) || `Erreur ${r.status}. Réessaie.`;
+    const err = new Error(msg); err.status = r.status; err.data = data; throw err;
+  }
+  return data;
+}
+const post = (u, b) => api(u, {method:'POST', body: JSON.stringify(b)});
+document.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => {
+  try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), `Scénario « ${b.textContent.trim()} » chargé.`, 'mu ok'); }
+  catch(e){ statusBox($('#importStatus'), e.message, 'err'); }
+});
 async function history() {
-  const h = $('#hist'); h.textContent = '';
-  const r = await fetch('/api/history'); if (!r.ok) return;
-  (await r.json()).forEach(a => {
-    const line = el('div', 'hist-row');
-    line.appendChild(el('span', '', `${a.date} · ${a.verdict} · log10 LR ${a.lr}`));
-    const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id;
-    pdf.title = 'Télécharger le rapport PDF'; line.appendChild(pdf);
-    h.appendChild(line);
-  });
+  const h = $('#hist'); if(!h) return; h.textContent = 'Chargement…';
+  try {
+    const rows = await api('/api/history'); h.textContent = '';
+    if (!rows.length) { h.appendChild(el('p','empty','Aucune analyse pour le moment. Lance une première analyse pour voir ton historique ici.')); return; }
+    rows.forEach(a => {
+      const line = el('div', 'hist-row');
+      line.appendChild(el('span', '', `${a.date} · ${a.verdict} · log10 LR ${a.lr}`));
+      const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id;
+      pdf.title = 'Télécharger le rapport PDF'; line.appendChild(pdf);
+      h.appendChild(line);
+    });
+  } catch(e){ h.textContent = ''; h.appendChild(el('p','err', e.message)); }
 }
 
 async function importFile(file, target) {
   const st = $('#importStatus'); if (!file || !st) return;
-  st.textContent = 'Import en cours…';
-  const fd = new FormData(); fd.append('file', file);
-  const r = await fetch('/api/import', {method: 'POST', headers: {'X-CSRFToken': csrf}, body: fd});
-  const d = await r.json();
-  if (!r.ok) { st.textContent = (d.errors || ['Import impossible.']).join(' · '); return; }
-  $(target).value = d.text;
-  st.textContent = `${d.loci} loci importés dans l’échantillon ${target === '#ta' ? 'A' : 'B'}.`;
+  statusBox(st, 'Import en cours…', 'mu');
+  try {
+    const fd = new FormData(); fd.append('file', file);
+    const d = await api('/api/import', {method: 'POST', body: fd});
+    $(target).value = d.text;
+    statusBox(st, `${d.loci} loci importés dans l’échantillon ${target === '#ta' ? 'A' : 'B'}.`, 'mu ok');
+  } catch(e){ statusBox(st, e.message, 'err'); }
+  finally { const inp = target === '#ta' ? $('#fileA') : $('#fileB'); if(inp) inp.value = ''; }
 }
 const fa = $('#fileA'); if (fa) fa.onchange = () => importFile(fa.files[0], '#ta');
 const fb = $('#fileB'); if (fb) fb.onchange = () => importFile(fb.files[0], '#tb');
 
 async function loadCharts() {
   const box = $('#charts'); if (!box) return;
-  const r = await fetch('/api/charts');
-  if (!r.ok) { box.textContent = 'Graphiques indisponibles.'; return; }
-  const d = await r.json(); box.textContent = '';
-  [['Courbes ROC (un contre tous)', d.roc], ['Métriques des modèles', d.bars], ['Matrice de confusion', d.confusion]].forEach(([title, src]) => {
-    if (!src) return;
-    const fig = el('figure'); const img = el('img');
-    img.src = src; img.alt = title; fig.appendChild(img);
-    fig.appendChild(el('figcaption', '', title)); box.appendChild(fig);
-  });
+  box.textContent = 'Chargement des graphiques…';
+  try {
+    const d = await api('/api/charts'); box.textContent = '';
+    const items = [['Courbes ROC (un contre tous)', d.roc], ['Métriques des modèles', d.bars], ['Matrice de confusion', d.confusion]];
+    let n = 0;
+    items.forEach(([title, src]) => {
+      if (!src) return; n++;
+      const fig = el('figure'); const img = el('img');
+      img.src = src; img.alt = title; img.loading = 'lazy'; fig.appendChild(img);
+      fig.appendChild(el('figcaption', '', title)); box.appendChild(fig);
+    });
+    if (!n) box.appendChild(el('p','mu','Aucun graphique disponible pour le moment.'));
+  } catch(e){ box.textContent=''; box.appendChild(el('p','err', e.message)); }
 }
 
 function renderConfusion(container, title, cm) {
@@ -76,80 +114,102 @@ function renderMetrics(d) {
 async function loadMetrics() {
   const box = $('#metrics'); if (!box) return;
   box.textContent = 'Chargement des métriques…';
-  const r = await fetch('/api/metrics');
-  if (!r.ok) { box.textContent = 'Impossible de charger les métriques.'; return; }
-  renderMetrics(await r.json());
+  try { renderMetrics(await api('/api/metrics')); }
+  catch(e){ box.textContent=''; box.appendChild(el('p','err', e.message)); }
 }
 
 async function loadFreqSets() {
   const sel = $('#freqSet'); if (!sel) return;
-  const r = await fetch('/api/freq-sets'); if (!r.ok) return;
-  const d = await r.json(); sel.textContent='';
-  d.sets.forEach(s => { const o = el('option','', `${s.label} (${s.id})`); o.value = s.id; if (s.active) o.selected = true; sel.appendChild(o); });
-  const st = $('#freqStatus'); if (st) st.textContent = `Jeu actif : ${d.active}`;
+  try {
+    const d = await api('/api/freq-sets'); sel.textContent='';
+    d.sets.forEach(s => { const o = el('option','', `${s.label} (${s.id})`); o.value = s.id; if (s.active) o.selected = true; sel.appendChild(o); });
+    const st = $('#freqStatus'); if (st) st.textContent = `Jeu actif : ${d.active}`;
+  } catch(e){ const st=$('#freqStatus'); if(st) statusBox(st, e.message,'err'); }
 }
 
-$('#go').onclick = async () => {
+const goBtn = $('#go');
+if (goBtn) goBtn.onclick = async () => {
   const eb = $('#errs'); eb.textContent = '';
-  const r = await post('/api/analyze', {a: $('#ta').value, b: $('#tb').value}); const d = await r.json();
-  if (!r.ok) { (d.errors || ['Erreur.']).forEach(e => eb.appendChild(el('div', 'err', e))); return; }
-  $('#res').hidden = false; const o = $('#out'); o.textContent = '';
-  const pdf = $('#dlPdf'); if (pdf && d.id) { pdf.hidden = false; pdf.href = '/api/report/' + d.id; }
-  const v = el('div', 'verdict'); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
-  const c = d.counts;
-  const kp = el('div','kpis');
-  kp.appendChild(el('div','kpi','')); kp.lastChild.appendChild(el('b','', `${c.identical}/13`)); kp.lastChild.appendChild(el('span','','Loci identiques'));
-  kp.appendChild(el('div','kpi','')); kp.lastChild.appendChild(el('b','', String(d.log10_lr))); kp.lastChild.appendChild(el('span','','log10 LR cumulé'));
-  kp.appendChild(el('div','kpi','')); kp.lastChild.appendChild(el('b','', d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3))); kp.lastChild.appendChild(el('span','','p-valeur (simulation)'));
-  kp.appendChild(el('div','kpi','')); kp.lastChild.appendChild(el('b','', String(d.anomaly))); kp.lastChild.appendChild(el('span','','Indice d’anomalie /100'));
-  o.appendChild(kp);
-  [`Loci identiques : ${c.identical}/13 · partiels : ${c.partial} · discordants : ${c.discordant} · manquants : ${c.missing}`,
-   `log10 LR cumulé : ${d.log10_lr} · p-valeur (simulation) : ${d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)}`,
-   `Indice d’anomalie : ${d.anomaly}/100`,
-   `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k, p]) => k + ' ' + Math.round(p * 100) + ' %').join(' · ')}`].forEach(t => o.appendChild(el('p', '', t)));
-  if (d.ml_models) {
-    if (d.ml_models.decision_tree) o.appendChild(el('p','', `IA (arbre de décision) : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
-    if (d.ml_models.linear_regression) o.appendChild(el('p','', `Régression linéaire (score d'anomalie prédit) : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
+  const outCard = $('#res'); const o = $('#out'); const pdf = $('#dlPdf');
+  setBusy(goBtn, true, 'Analyse en cours…');
+  try {
+    const d = await post('/api/analyze', {a: $('#ta').value, b: $('#tb').value});
+    outCard.hidden = false; o.textContent = '';
+    if (pdf && d.id) { pdf.hidden = false; pdf.href = '/api/report/' + d.id; }
+    const v = el('div', 'verdict'); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
+    const c = d.counts;
+    const kp = el('div','kpis');
+    const addKpi = (val, label) => { const k=el('div','kpi',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
+    addKpi(`${c.identical}/13`, 'Loci identiques');
+    addKpi(String(d.log10_lr), 'log10 LR cumulé');
+    addKpi(d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3), 'p-valeur (simulation)');
+    addKpi(String(d.anomaly), 'Indice d’anomalie /100');
+    o.appendChild(kp);
+    [`Loci identiques : ${c.identical}/13 · partiels : ${c.partial} · discordants : ${c.discordant} · manquants : ${c.missing}`,
+     `log10 LR cumulé : ${d.log10_lr} · p-valeur (simulation) : ${d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)}`,
+     `Indice d’anomalie : ${d.anomaly}/100`,
+     `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k, p]) => k + ' ' + Math.round(p * 100) + ' %').join(' · ')}`].forEach(t => o.appendChild(el('p', '', t)));
+    if (d.ml_models) {
+      if (d.ml_models.decision_tree) o.appendChild(el('p','', `IA (arbre de décision) : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+      if (d.ml_models.linear_regression) o.appendChild(el('p','', `Régression linéaire (score d'anomalie prédit) : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
+    }
+    o.appendChild(el('p', '', `Empreintes SHA-256 : A ${d.hash_a} · B ${d.hash_b}`));
+    o.appendChild(el('p', 'mu', 'Limites : fréquences alléliques synthétiques, 13 loci, résultat pédagogique non probant juridiquement.'));
+    const t = $('#tbl'); t.textContent = ''; const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
+    d.rows.forEach(w => { const tr = el('tr'); [w.locus, w.a ? w.a.join('/') : '—', w.b ? w.b.join('/') : '—', w.status, w.lr >= 1000 ? w.lr.toExponential(1) : w.lr.toFixed(3)].forEach(x => tr.appendChild(el('td', '', x))); t.appendChild(tr); });
+    outCard.scrollIntoView({behavior:'smooth', block:'start'});
+    history();
+  } catch(e) {
+    const errs = (e.data && e.data.errors) ? e.data.errors : [e.message || 'Erreur.'];
+    errs.forEach(msg => eb.appendChild(el('div', 'err', msg)));
+    eb.focus && eb.focus();
+  } finally {
+    setBusy(goBtn, false);
   }
-  o.appendChild(el('p', '', `Empreintes SHA-256 : A ${d.hash_a} · B ${d.hash_b}`));
-  o.appendChild(el('p', 'mu', 'Limites : fréquences alléliques synthétiques, 13 loci, résultat pédagogique non probant juridiquement.'));
-  const t = $('#tbl'); t.textContent = ''; const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
-  d.rows.forEach(w => { const tr = el('tr'); [w.locus, w.a ? w.a.join('/') : '—', w.b ? w.b.join('/') : '—', w.status, w.lr >= 1000 ? w.lr.toExponential(1) : w.lr.toFixed(3)].forEach(x => tr.appendChild(el('td', '', x))); t.appendChild(tr); });
-  history();
 };
 async function exportCsv(){
-  const r = await fetch('/api/export'); if(!r.ok){ alert('Export impossible.'); return; }
-  const rows = await r.json(); if(!rows.length){ alert('Aucune analyse à exporter.'); return; }
-  const cols = Object.keys(rows[0]);
-  const esc = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
-  const csv = [cols.join(',')].concat(rows.map(row => cols.map(c => esc(row[c])).join(','))).join('\n');
-  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_historique.csv';
-  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  const btn = document.getElementById('exportCsv');
+  setBusy(btn, true, 'Export…');
+  try {
+    const rows = await api('/api/export');
+    if(!rows.length){ statusBox($('#exportStatus'), 'Aucune analyse à exporter.', 'mu'); return; }
+    const cols = Object.keys(rows[0]);
+    const esc = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+    const csv = [cols.join(',')].concat(rows.map(row => cols.map(c => esc(row[c])).join(','))).join('\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_historique.csv';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    statusBox($('#exportStatus'), `${rows.length} analyse(s) exportée(s).`, 'mu ok');
+  } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
+  finally { setBusy(btn, false); }
 }
 const ex = document.getElementById('exportCsv'); if(ex) ex.onclick = exportCsv;
-const rm = document.getElementById('refreshMetrics'); if (rm) rm.onclick = loadMetrics;
+const rm = document.getElementById('refreshMetrics'); if (rm) rm.onclick = async () => { setBusy(rm, true, 'Actualisation…'); try{ await loadMetrics(); } finally{ setBusy(rm,false);} };
 const tm = document.getElementById('trainMl'); if (tm) tm.onclick = async () => {
-  tm.disabled = true; tm.textContent = 'Entraînement…';
-  const r = await post('/api/admin/train-ml', {});
-  tm.disabled = false; tm.textContent = 'Ré-entraîner les modèles (admin)';
-  if (!r.ok) { alert("Entraînement impossible (droits admin requis)."); return; }
-  const m = await r.json();
-  // afficher les métriques retournées par le train
-  renderMetrics({
-    dataset: m.dataset || {test_size: (m.classification && 1500) || 0, test_noise: 0.08},
-    classification: m.classification || {},
-    regression: m.regression || {}
-  });
+  if (!confirm('Ré-entraîner les modèles maintenant ? Cela peut prendre un moment.')) return;
+  setBusy(tm, true, 'Entraînement…');
+  try {
+    const m = await post('/api/admin/train-ml', {});
+    renderMetrics({
+      dataset: m.dataset || {test_size: (m.classification && 1500) || 0, test_noise: 0.08},
+      classification: m.classification || {},
+      regression: m.regression || {}
+    });
+    statusBox($('#metricsStatus'), 'Modèles ré-entraînés avec succès.', 'mu ok');
+  } catch(e){ statusBox($('#metricsStatus'), e.message, 'err'); }
+  finally { setBusy(tm, false); }
 };
 const af = document.getElementById('applyFreq'); if (af) af.onclick = async () => {
   const sel = $('#freqSet'); if(!sel) return;
-  const r = await post('/api/freq-sets', {name: sel.value});
-  const st = $('#freqStatus');
-  if(!r.ok){ if(st) st.textContent = 'Changement refusé.'; return; }
-  const d = await r.json(); if(st) st.textContent = `Jeu actif : ${d.active} (appliqué)`;
+  if (!confirm(`Appliquer le jeu de fréquences « ${sel.value} » ?`)) return;
+  setBusy(af, true, 'Application…');
+  try {
+    const d = await post('/api/freq-sets', {name: sel.value});
+    statusBox($('#freqStatus'), `Jeu actif : ${d.active} (appliqué).`, 'mu ok');
+  } catch(e){ statusBox($('#freqStatus'), e.message, 'err'); }
+  finally { setBusy(af, false); }
 };
-history();
-loadMetrics();
-loadFreqSets();
-loadCharts();
+if ($('#hist')) history();
+if ($('#metrics')) loadMetrics();
+if ($('#freqSet')) loadFreqSets();
+if ($('#charts')) loadCharts();

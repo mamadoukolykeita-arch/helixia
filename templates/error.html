@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block nav %}<nav><a href="{{ url_for('home') }}">Accueil</a></nav>{% endblock %}
+{% block body %}
+<div class="card gate" style="max-width:560px;text-align:center">
+  <p class="eyebrow">Erreur {{ code }}</p>
+  <h2 class="hero-title" style="font-size:34px;margin-bottom:8px">{{ title }}</h2>
+  <p class="mu" style="margin:10px 0 18px">{{ message }}</p>
+  <div class="row" style="justify-content:center">
+    <a class="btn" href="{{ url_for('home') }}">Retour à l’accueil</a>
+    <a class="btn s" href="{{ url_for('login') }}">Connexion</a>
+  </div>
+</div>
+{% endblock %}

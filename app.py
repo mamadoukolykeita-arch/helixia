@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, abort, flash, send_file
 from flask_sqlalchemy import SQLAlchemy
 from flask_bcrypt import Bcrypt
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_talisman import Talisman
@@ -510,8 +510,53 @@ def admin_user_reset_password(uid):
     db.session.commit(); log(f"réinitialisation mot de passe {u.email}", admin.id)
     flash(f"Mot de passe réinitialisé pour {u.email}."); return redirect(url_for("admin_users"))
 
+def _wants_json():
+    return request.path.startswith('/api/') or request.path.startswith('/manifest') or request.accept_mimetypes.accept_json and not request.accept_mimetypes.accept_html
+
 @app.errorhandler(401)
-def _401(e): return redirect(url_for("login"))
+def _401(e):
+    if _wants_json() or request.path.startswith('/api/'):
+        return jsonify(error="Session expirée. Reconnecte-toi."), 401
+    return redirect(url_for("login"))
+
+@app.errorhandler(CSRFError)
+def _csrf(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error="Session expirée ou formulaire invalide. Recharge la page puis réessaie."), 400
+    flash("Session expirée ou formulaire invalide. Merci de réessayer.", "err")
+    return redirect(request.referrer or url_for('login'))
+
+@app.errorhandler(403)
+def _403(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error="Accès refusé."), 403
+    return render_template('error.html', code=403, title="Accès refusé", message="Tu n’as pas les droits pour accéder à cette page."), 403
+
+@app.errorhandler(404)
+def _404(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error="Introuvable."), 404
+    return render_template('error.html', code=404, title="Page introuvable", message="Cette page n’existe pas ou a été déplacée."), 404
+
+@app.errorhandler(413)
+def _413(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error="Fichier trop volumineux (100 Ko max)."), 413
+    flash("Fichier trop volumineux (100 Ko max).", "err")
+    return redirect(request.referrer or url_for('home'))
+
+@app.errorhandler(429)
+def _429(e):
+    if request.path.startswith('/api/'):
+        return jsonify(error="Trop de tentatives. Patiente un instant puis réessaie."), 429
+    return render_template('error.html', code=429, title="Trop de tentatives", message="Tu as fait trop de tentatives. Patiente un instant puis réessaie."), 429
+
+@app.errorhandler(500)
+def _500(e):
+    db.session.rollback()
+    if request.path.startswith('/api/'):
+        return jsonify(error="Erreur interne. Réessaie dans un instant."), 500
+    return render_template('error.html', code=500, title="Erreur interne", message="Une erreur est survenue. Réessaie dans un instant."), 500
 
 @app.cli.command("init-db")
 def init_db(): ensure_schema(); click.echo("Base initialisée.")

@@ -12,26 +12,27 @@
 </div>
 <div class="card"><h2>Importation des profils</h2><p class="mu">Une ligne par locus : <code>LOCUS,allèle1,allèle2</code> · importez un fichier <b>CSV, TSV, TXT ou XLSX</b>, ou utilisez un scénario de démonstration ci-dessous.</p>
 <div class="row files"><label class="file">Importer l’échantillon A<input type="file" id="fileA" accept=".csv,.tsv,.txt,.xlsx"></label><label class="file">Importer l’échantillon B<input type="file" id="fileB" accept=".csv,.tsv,.txt,.xlsx"></label></div>
-<p class="mu" id="importStatus">Formats acceptés : CSV, TSV, TXT, XLSX · 100 Ko max · en-tête « locus » ignoré.</p>
+<p class="mu" id="importStatus" role="status" aria-live="polite">Formats acceptés : CSV, TSV, TXT, XLSX · 100 Ko max · en-tête « locus » ignoré.</p>
 <div class="row"><button class="btn s" data-sc="same">Même personne</button><button class="btn s" data-sc="mosaic">Mosaïcisme</button><button class="btn s" data-sc="diff">Différentes</button><button class="btn s" data-sc="poor">Faible qualité</button></div>
 <div class="g2"><div><label for="ta">Échantillon A (joue)</label><textarea id="ta" maxlength="20000"></textarea></div><div><label for="tb">Échantillon B (autre tissu)</label><textarea id="tb" maxlength="20000"></textarea></div></div>
-<div id="errs"></div><div class="row"><button class="btn" id="go">Analyser</button></div></div>
-<div class="card" id="res" hidden><div class="row" style="justify-content:space-between"><h2>Rapport d’analyse</h2><a class="btn s" id="dlPdf" href="#" hidden>Télécharger le PDF</a></div><div id="out"></div><div class="scroll"><table id="tbl"></table></div></div>
+<div id="errs" role="alert" aria-live="assertive" tabindex="-1"></div><div class="row"><button class="btn" id="go" type="button">Analyser</button><span id="anStatus" class="mu" role="status" aria-live="polite"></span></div><p class="mu small">Astuce : charge un scénario puis clique sur Analyser. Le rapport reste disponible en PDF après l’analyse.</p></div>
+<div class="card" id="res" hidden aria-live="polite"><div class="row" style="justify-content:space-between"><h2>Rapport d’analyse</h2><a class="btn s" id="dlPdf" href="#" hidden>Télécharger le PDF</a></div><div id="out"></div><div class="scroll"><table id="tbl"></table></div></div>
 <div class="card"><h2>Évaluation des modèles IA</h2>
 <p class="mu">Métriques calculées sur un jeu de test indépendant (données synthétiques, bruit non vu à l'entraînement). Modèles : forêt aléatoire, arbre de décision, régression linéaire.</p>
-<div class="row" style="margin-bottom:8px"><button class="btn s" id="refreshMetrics">Rafraîchir les métriques</button>{% if user.role=='admin' %}<button class="btn s" id="trainMl">Ré-entraîner les modèles (admin)</button>{% endif %}</div>
+<div class="row" style="margin-bottom:8px"><button class="btn s" id="refreshMetrics" type="button">Rafraîchir les métriques</button>{% if user.role=='admin' %}<button class="btn s" id="trainMl" type="button">Ré-entraîner les modèles (admin)</button>{% endif %}</div>
+<p id="metricsStatus" class="mu" role="status" aria-live="polite"></p>
 <div id="metrics" class="mu">Chargement…</div>
 <p class="eyebrow" style="margin-top:16px">Visualisations</p>
 <div id="charts" class="charts-grid"><span class="mu">Chargement des graphiques…</span></div></div>
 {% if user.role=='admin' %}
 <div class="card"><h2>Administration & données (IA)</h2>
 <p class="mu">Jeu de fréquences alléliques utilisé par le moteur (les fréquences sont synthétiques/pédagogiques). Le changement est journalisé.</p>
-<div class="row"><label>Jeu de fréquences <select id="freqSet"></select></label><button class="btn s" id="applyFreq">Appliquer</button></div>
-<p class="mu" id="freqStatus"></p>
+<div class="row"><label>Jeu de fréquences <select id="freqSet"></select></label><button class="btn s" id="applyFreq" type="button">Appliquer</button></div>
+<p class="mu" id="freqStatus" role="status" aria-live="polite"></p>
 <p class="mu">Limites fonctionnelles assumées : fréquences synthétiques codées (pas de données réelles) et pas de validation sur données réelles autorisées depuis l’UI. Les courbes ROC et matrices de confusion sont générées sur données simulées.</p>
 </div>
 {% endif %}
-<div class="card"><h2>Historique</h2><div class="row" style="margin-bottom:8px"><button class="btn s" id="exportCsv">Exporter CSV</button></div><div id="hist" class="mu"></div></div>
+<div class="card"><h2>Historique</h2><div class="row" style="margin-bottom:8px"><button class="btn s" id="exportCsv" type="button">Exporter CSV</button><span id="exportStatus" class="mu" role="status" aria-live="polite"></span></div><div id="hist" class="mu" aria-live="polite"></div></div>
 <meta name="csrf" content="{{ csrf_token() }}">
 <div class="footer-note">Helixia · interface pédagogique installable (PWA) · données synthétiques ou autorisées uniquement</div>
 <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='app.js') }}"></script>

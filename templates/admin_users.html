@@ -13,16 +13,16 @@
   <td>{{ 'oui' if u.is_active else 'non' }}</td>
   <td>{{ u.created_at.strftime('%d/%m/%Y %H:%M') if u.created_at else '—' }}</td>
   <td>
-    <form method="post" action="{{ url_for('admin_user_role', uid=u.id) }}" style="display:inline">
+    <form method="post" action="{{ url_for('admin_user_role', uid=u.id) }}" style="display:inline" data-confirm="Changer le rôle de {{ u.email }} ?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <select name="role"><option value="analyste" {{ 'selected' if u.role=='analyste' else '' }}>analyste</option><option value="admin" {{ 'selected' if u.role=='admin' else '' }}>admin</option></select>
       <button class="btn s" type="submit">Rôle</button>
     </form>
-    <form method="post" action="{{ url_for('admin_user_toggle', uid=u.id) }}" style="display:inline">
+    <form method="post" action="{{ url_for('admin_user_toggle', uid=u.id) }}" style="display:inline" data-confirm="{{ 'Désactiver' if u.is_active else 'Activer' }} le compte {{ u.email }} ?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn s" type="submit">{{ 'Désactiver' if u.is_active else 'Activer' }}</button>
     </form>
-    <form method="post" action="{{ url_for('admin_user_reset_password', uid=u.id) }}" style="display:inline">
+    <form method="post" action="{{ url_for('admin_user_reset_password', uid=u.id) }}" style="display:inline" data-confirm="Réinitialiser le mot de passe de {{ u.email }} ?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input name="password" type="password" placeholder="Nouveau mot de passe" minlength="12" required>
       <button class="btn s" type="submit">Réinitialiser</button>
@@ -33,4 +33,11 @@
 </table></div>
 <p><a href="{{ url_for('home') }}">Retour</a></p>
 </div>
+<script nonce="{{ csp_nonce() }}">
+document.querySelectorAll('form[data-confirm]').forEach(f => {
+  f.addEventListener('submit', (e) => {
+    if (!confirm(f.dataset.confirm)) e.preventDefault();
+  });
+});
+</script>
 {% endblock %}
