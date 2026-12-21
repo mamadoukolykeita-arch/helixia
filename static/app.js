@@ -104,7 +104,15 @@ async function history(page) {
       line.appendChild(leftWrap);
       const actions = el('span','hist-actions');
       const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id; pdf.title = 'Télécharger le rapport PDF';
-      actions.appendChild(pdf); line.appendChild(actions);
+      const del = el('button','btn s danger-mini','Supprimer'); del.type='button';
+      del.onclick = async () => {
+        if (!confirm(`Supprimer l’analyse #${a.id} ?`)) return;
+        setBusy(del,true,'…');
+        try { await api('/api/analysis/'+a.id,{method:'DELETE'}); statusBox($('#exportStatus'),'Analyse supprimée.','mu ok'); history(histPage); }
+        catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
+        finally { setBusy(del,false); }
+      };
+      actions.appendChild(pdf); actions.appendChild(del); line.appendChild(actions);
       h.appendChild(line);
     });
     const pager = $('#histPager');

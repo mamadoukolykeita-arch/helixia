@@ -123,6 +123,8 @@ code{background:rgba(10,20,36,.9);padding:2px 6px;border-radius:6px;color:#a7f3d
 .cmp-check{width:18px;height:18px;margin-top:2px}
 .compare-box{margin:10px 0 14px;padding:12px;border:1px solid var(--bd);border-radius:14px;background:rgba(10,20,36,.45)}
 .compare-box h3{margin:0 0 8px;font-size:16px}
+.danger-mini{padding:6px 10px;font-size:12px;border-color:#7f1d1d;color:#fecaca}
+.danger-mini:hover{border-color:#ef4444}
 
 
 

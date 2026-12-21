@@ -85,6 +85,16 @@ def test_history_detail_and_filters():
     assert f.status_code == 200 and f.get_json()['total'] >= 1
 
 
+def test_delete_analysis():
+    c = register_login("del@b.co")
+    s = c.post("/api/scenario", json={"kind": "same"}).get_json()
+    r = c.post("/api/analyze", json=s); assert r.status_code == 200
+    aid = r.get_json()["id"]
+    d = c.delete(f"/api/analysis/{aid}")
+    assert d.status_code == 200 and d.get_json()["ok"] is True
+    assert c.get(f"/api/analysis/{aid}").status_code == 404
+
+
 def test_share_report_link():
     c = register_login("share@b.co")
     s = c.post("/api/scenario", json={"kind": "same"}).get_json()

@@ -1,4 +1,4 @@
-const CACHE = 'helixia-v8';
+const CACHE = 'helixia-v9';
 const ASSETS = ['/', '/offline.html', '/static/style.css', '/static/app.js', '/static/pwa.js', '/static/manifest.webmanifest', '/static/hero-dna.svg', '/static/icons/icon-192.png', '/static/icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

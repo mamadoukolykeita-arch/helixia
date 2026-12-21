@@ -391,6 +391,16 @@ def api_analysis_detail(aid):
                    hash_a=a.hash_a, hash_b=a.hash_b, ml=ml_data, rows=rows)
 
 
+@app.delete("/api/analysis/<int:aid>")
+@login_required
+def api_analysis_delete(aid):
+    u = current_user()
+    a = Analysis.query.filter_by(id=aid, user_id=u.id).first() or abort(404)
+    ReportShare.query.filter_by(analysis_id=a.id, user_id=u.id).delete()
+    db.session.delete(a); db.session.commit(); log(f"suppression analyse {aid}", u.id)
+    return jsonify(ok=True)
+
+
 @app.post("/api/report/<int:aid>/share")
 @login_required
 def api_report_share(aid):
