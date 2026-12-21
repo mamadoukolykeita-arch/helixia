@@ -482,6 +482,15 @@ def api_export():
              "log10_lr": a.log10_lr, "p_value": a.p_value, "anomaly": a.anomaly} for a in q]
     return jsonify(rows)
 
+def _parse_xlsx(data):
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    lines = []
+    for row in wb.active.iter_rows(values_only=True):
+        cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+        if cells: lines.append(",".join(cells))
+    return "\n".join(lines[:60])
+
 @app.post("/api/import")
 @login_required
 @limiter.limit("40 per hour")
@@ -492,23 +501,17 @@ def api_import():
     if ext not in ("csv", "txt", "tsv", "xlsx"): abort(400)
     data = f.read(100 * 1024 + 1)
     if len(data) > 100 * 1024: abort(413)
-    if ext == "xlsx":
-        try:
-            from openpyxl import load_workbook
-            wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-            lines = []
-            for row in wb.active.iter_rows(values_only=True):
-                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
-                if cells: lines.append(",".join(cells))
-            text = "\n".join(lines[:60])
-        except Exception:
-            abort(400)
-    else:
-        text = data.decode("utf-8-sig", errors="replace")
-        if "\ufffd" in text: text = data.decode("latin-1", errors="replace")
+    try:
+        if ext == "xlsx":
+            text = _parse_xlsx(data)
+        else:
+            text = data.decode("utf-8-sig", errors="replace")
+            if "\ufffd" in text: text = data.decode("latin-1", errors="replace")
+    except Exception:
+        return jsonify(errors=["Fichier illisible. Utilise un CSV/TSV/TXT ou un XLSX simple (colonnes locus, allèle1, allèle2)."]), 400
     prof, errs = engine.parse_profile(text)
     if errs: return jsonify(errors=errs), 422
-    return jsonify(text=engine.to_text(prof), loci=len(prof))
+    return jsonify(text=engine.to_text(prof), loci=len(prof), preview=engine.to_text(prof).splitlines())
 
 @app.get("/api/report/<int:aid>")
 @login_required
@@ -537,6 +540,10 @@ def api_charts():
 @app.get("/manifest.webmanifest")
 def manifest():
     return app.send_static_file("manifest.webmanifest")
+
+@app.get("/offline.html")
+def offline_page():
+    return app.send_static_file("offline.html")
 
 @app.get("/sw.js")
 def service_worker():

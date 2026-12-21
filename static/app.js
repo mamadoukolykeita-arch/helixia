@@ -121,7 +121,8 @@ async function importFile(file, target) {
     const fd = new FormData(); fd.append('file', file);
     const d = await api('/api/import', {method: 'POST', body: fd});
     $(target).value = d.text;
-    statusBox(st, `${d.loci} loci importés dans l’échantillon ${target === '#ta' ? 'A' : 'B'}.`, 'mu ok');
+    const preview = (d.preview || []).slice(0,5).join(' · ');
+    statusBox(st, `${d.loci} loci importés dans l’échantillon ${target === '#ta' ? 'A' : 'B'}. Aperçu : ${preview}${(d.preview||[]).length>5?' …':''}`, 'mu ok');
   } catch(e){ statusBox(st, e.message, 'err'); }
   finally { const inp = target === '#ta' ? $('#fileA') : $('#fileB'); if(inp) inp.value = ''; }
 }
