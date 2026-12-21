@@ -426,12 +426,39 @@ def api_scenario():
     if kind not in ml.KINDS: abort(400)
     A, B = engine.scenario(kind, random.Random()); return jsonify(a=engine.to_text(A), b=engine.to_text(B))
 
+_TRAIN_STATUS = {"running": False, "last": None, "error": None}
+
+def _run_train(admin_id):
+    try:
+        metrics = ml.train()
+        _METRICS_CACHE["key"] = None; _METRICS_CACHE["data"] = None
+        _CHARTS_CACHE["key"] = None; _CHARTS_CACHE["data"] = None
+        _TRAIN_STATUS["last"] = {"ok": True, "metrics": metrics}
+        _TRAIN_STATUS["error"] = None
+        with app.app_context():
+            log("entraînement modèles IA (terminé)", admin_id)
+    except Exception as e:
+        _TRAIN_STATUS["error"] = str(e)
+        _TRAIN_STATUS["last"] = {"ok": False}
+    finally:
+        _TRAIN_STATUS["running"] = False
+
 @app.post("/api/admin/train-ml")
 def api_admin_train_ml():
     admin = admin_required()
-    metrics = ml.train()
-    log("entraînement modèles IA", admin.id)
-    return jsonify(metrics)
+    if _TRAIN_STATUS["running"]:
+        return jsonify(status="running", message="Entraînement déjà en cours."), 202
+    _TRAIN_STATUS["running"] = True
+    _TRAIN_STATUS["error"] = None
+    import threading
+    threading.Thread(target=_run_train, args=(admin.id,), daemon=True).start()
+    log("entraînement modèles IA (lancé)", admin.id)
+    return jsonify(status="started", message="Entraînement lancé en arrière-plan. Rafraîchis les métriques dans quelques instants."), 202
+
+@app.get("/api/admin/train-ml/status")
+def api_admin_train_status():
+    admin_required()
+    return jsonify(_TRAIN_STATUS)
 
 _METRICS_CACHE = {"key": None, "data": None}
 

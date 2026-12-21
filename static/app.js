@@ -261,14 +261,19 @@ if (shareReport) shareReport.onclick = async () => {
 const tm = document.getElementById('trainMl'); if (tm) tm.onclick = async () => {
   if (!confirm('Ré-entraîner les modèles maintenant ? Cela peut prendre un moment.')) return;
   setBusy(tm, true, 'Entraînement…');
+  statusBox($('#metricsStatus'), 'Entraînement des modèles lancé…', 'mu');
   try {
-    const m = await post('/api/admin/train-ml', {});
-    renderMetrics({
-      dataset: m.dataset || {test_size: (m.classification && 1500) || 0, test_noise: 0.08},
-      classification: m.classification || {},
-      regression: m.regression || {}
-    });
-    statusBox($('#metricsStatus'), 'Modèles ré-entraînés avec succès.', 'mu ok');
+    const r = await post('/api/admin/train-ml', {});
+    statusBox($('#metricsStatus'), r.message || 'Entraînement lancé.', 'mu ok');
+    for (let i=0;i<30;i++) {
+      await new Promise(res=>setTimeout(res, 2000));
+      const st = await api('/api/admin/train-ml/status');
+      if (!st.running) {
+        if (st.error) statusBox($('#metricsStatus'), "Erreur entraînement : " + st.error, 'err');
+        else { await loadMetrics(); statusBox($('#metricsStatus'), 'Modèles ré-entraînés.', 'mu ok'); }
+        break;
+      }
+    }
   } catch(e){ statusBox($('#metricsStatus'), e.message, 'err'); }
   finally { setBusy(tm, false); }
 };
