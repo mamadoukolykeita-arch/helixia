@@ -30,7 +30,7 @@ async function api(url, opts = {}) {
 }
 const post = (u, b) => api(u, {method:'POST', body: JSON.stringify(b)});
 document.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => {
-  try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), `Scénario « ${b.textContent.trim()} » chargé.`, 'mu ok'); }
+  try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), `Scénario « ${b.textContent.trim()} » chargé. Tu peux lancer l’analyse.`, 'mu ok'); $('#ta').focus(); }
   catch(e){ statusBox($('#importStatus'), e.message, 'err'); }
 });
 async function history() {
@@ -157,6 +157,7 @@ if (goBtn) goBtn.onclick = async () => {
     o.appendChild(el('p', 'mu', 'Limites : fréquences alléliques synthétiques, 13 loci, résultat pédagogique non probant juridiquement.'));
     const t = $('#tbl'); t.textContent = ''; const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
     d.rows.forEach(w => { const tr = el('tr'); [w.locus, w.a ? w.a.join('/') : '—', w.b ? w.b.join('/') : '—', w.status, w.lr >= 1000 ? w.lr.toExponential(1) : w.lr.toFixed(3)].forEach(x => tr.appendChild(el('td', '', x))); t.appendChild(tr); });
+    try { localStorage.setItem('helixia_onboarding_done','1'); const ob=$('#onboarding'); if(ob) ob.hidden=true; const gd=$('#guideDetails'); if(gd) gd.open=true; } catch {}
     outCard.scrollIntoView({behavior:'smooth', block:'start'});
     history();
   } catch(e) {
@@ -209,7 +210,28 @@ const af = document.getElementById('applyFreq'); if (af) af.onclick = async () =
   } catch(e){ statusBox($('#freqStatus'), e.message, 'err'); }
   finally { setBusy(af, false); }
 };
-if ($('#hist')) history();
+const onboard = $('#onboarding');
+const hideOnboard = () => { if(onboard) onboard.hidden = true; try{ localStorage.setItem('helixia_onboarding_done','1'); }catch{} };
+const showOnboard = () => { if(onboard) onboard.hidden = false; };
+if (onboard) {
+  try { if (localStorage.getItem('helixia_onboarding_done') === '1') onboard.hidden = true; } catch {}
+}
+const tryExample = $('#tryExample');
+if (tryExample) tryExample.onclick = async () => {
+  const btn = document.querySelector('[data-sc="same"]');
+  if (btn) { btn.click(); statusBox($('#importStatus'), 'Exemple chargé. Clique sur « Analyser » pour voir le rapport.', 'mu ok'); }
+  const gd = $('#guideDetails'); if (gd) gd.open = false;
+  $('#go')?.scrollIntoView({behavior:'smooth', block:'center'});
+};
+const openGuide = $('#openGuide');
+if (openGuide) openGuide.onclick = () => { const gd=$('#guideDetails'); if(gd){ gd.open = true; gd.scrollIntoView({behavior:'smooth', block:'start'}); } };
+const dismissOnboarding = $('#dismissOnboarding');
+if (dismissOnboarding) dismissOnboarding.onclick = hideOnboard;
+
+if ($('#hist')) history().then?.(() => {});
 if ($('#metrics')) loadMetrics();
 if ($('#freqSet')) loadFreqSets();
 if ($('#charts')) loadCharts();
+
+// show onboarding again only when no history and no result? keep hidden once dismissed
+

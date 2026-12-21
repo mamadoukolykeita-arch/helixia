@@ -10,6 +10,38 @@
   </div>
   <img src="{{ url_for('static', filename='hero-dna.svg') }}" alt="Illustration ADN" class="hero-img">
 </div>
+
+<div class="card" id="onboarding">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div>
+      <p class="eyebrow">Démarrage rapide</p>
+      <h2>Première analyse en 3 étapes</h2>
+      <p class="mu">Helixia compare deux profils STR (13 loci). C’est un outil pédagogique, pas une preuve judiciaire.</p>
+    </div>
+    <button class="btn s" id="dismissOnboarding" type="button">Masquer</button>
+  </div>
+  <div class="steps">
+    <div class="step"><span class="step-n">1</span><div><b>Charge un exemple</b><p class="mu">Pré-remplis deux profils pour découvrir le fonctionnement.</p></div></div>
+    <div class="step"><span class="step-n">2</span><div><b>Lance l’analyse</b><p class="mu">Helixia calcule la concordance, le LR, la p-valeur et l’indice d’anomalie.</p></div></div>
+    <div class="step"><span class="step-n">3</span><div><b>Lis le rapport</b><p class="mu">Comprends le verdict, regarde le détail par locus, puis télécharge le PDF.</p></div></div>
+  </div>
+  <div class="row">
+    <button class="btn" id="tryExample" type="button">Essayer un exemple</button>
+    <button class="btn s" id="openGuide" type="button">Comprendre les indicateurs</button>
+  </div>
+</div>
+
+<details class="card guide" id="guideDetails">
+  <summary><span class="eyebrow" style="display:inline">Guide</span> <b>Comment lire les résultats ?</b> <span class="mu small">— cliquer pour ouvrir</span></summary>
+  <div class="guide-grid">
+    <div class="guide-item"><b>Verdict</b><p class="mu">Résumé pédagogique : concordance élevée, partielle/mosaïque possible, ou profils différents. Ce n’est pas une preuve judiciaire.</p></div>
+    <div class="guide-item"><b>log10(LR)</b><p class="mu">Rapport de vraisemblance. Plus il est élevé, plus les deux profils se ressemblent. Une valeur négative oriente vers des profils différents.</p></div>
+    <div class="guide-item"><b>p-valeur</b><p class="mu">Estime si une concordance aussi forte pourrait arriver par hasard. Une très petite p-valeur (&lt; 0,001) rend le hasard peu plausible.</p></div>
+    <div class="guide-item"><b>Indice d’anomalie</b><p class="mu">Score de 0 à 100 : plus il est élevé, plus il y a de discordances ou de loci manquants à expliquer.</p></div>
+  </div>
+  <p class="mu" style="margin-top:10px">Limites : 13 loci CODIS, fréquences synthétiques, données autorisées/synthétiques uniquement.</p>
+</details>
+
 <div class="card"><h2>Importation des profils</h2><p class="mu">Une ligne par locus : <code>LOCUS,allèle1,allèle2</code> · importez un fichier <b>CSV, TSV, TXT ou XLSX</b>, ou utilisez un scénario de démonstration ci-dessous.</p>
 <div class="row files"><label class="file">Importer l’échantillon A<input type="file" id="fileA" accept=".csv,.tsv,.txt,.xlsx"></label><label class="file">Importer l’échantillon B<input type="file" id="fileB" accept=".csv,.tsv,.txt,.xlsx"></label></div>
 <p class="mu" id="importStatus" role="status" aria-live="polite">Formats acceptés : CSV, TSV, TXT, XLSX · 100 Ko max · en-tête « locus » ignoré.</p>
