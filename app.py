@@ -320,12 +320,55 @@ def api_analyze():
     return jsonify(id=rec.id, verdict=r["verdict"], counts=c, log10_lr=round(r["log10_lr"], 2), p_value=r["p_value"], anomaly=r["anomaly"],
                    ml=ml_res, ml_models=ml_models, hash_a=ha[:16], hash_b=hb[:16], rows=r["rows"])
 
+def _analysis_summary(a):
+    return {"id": a.id, "date": a.created_at.strftime("%d/%m/%Y %H:%M"), "verdict": a.verdict,
+            "lr": round(a.log10_lr, 1), "identical": a.identical, "discordant": a.discordant,
+            "missing": a.missing, "anomaly": a.anomaly, "p_value": a.p_value}
+
 @app.get("/api/history")
 def api_history():
     u = current_user()
     if not u: abort(401)
-    q = Analysis.query.filter_by(user_id=u.id).order_by(Analysis.id.desc()).limit(20)
-    return jsonify([{"id": a.id, "date": a.created_at.strftime("%d/%m/%Y %H:%M"), "verdict": a.verdict, "lr": round(a.log10_lr, 1), "identical": a.identical} for a in q])
+    q = Analysis.query.filter_by(user_id=u.id)
+    verdict = (request.args.get('verdict') or '').strip().lower()
+    needle = (request.args.get('q') or '').strip().lower()
+    if verdict == 'concordant':
+        q = q.filter(db.or_(Analysis.verdict.ilike('%Concordance forte%'), Analysis.verdict.ilike('%Concordance compatible%')))
+    elif verdict == 'mosaic':
+        q = q.filter(Analysis.verdict.ilike('%partielle%'))
+    elif verdict == 'different':
+        q = q.filter(Analysis.verdict.ilike('%discordance majeure%'))
+    if needle:
+        like = f"%{needle}%"
+        q = q.filter(db.or_(Analysis.verdict.ilike(like), Analysis.hash_a.ilike(like), Analysis.hash_b.ilike(like)))
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+        per_page = min(50, max(5, int(request.args.get('per_page', 10))))
+    except ValueError:
+        page, per_page = 1, 10
+    total = q.count()
+    items = q.order_by(Analysis.id.desc()).offset((page - 1) * per_page).limit(per_page).all()
+    return jsonify(items=[_analysis_summary(a) for a in items], total=total, page=page, per_page=per_page,
+                   pages=max(1, (total + per_page - 1) // per_page))
+
+@app.get("/api/analysis/<int:aid>")
+@login_required
+def api_analysis_detail(aid):
+    u = current_user()
+    a = Analysis.query.filter_by(id=aid, user_id=u.id).first() or abort(404)
+    rows = []
+    if a.rows_json:
+        try: rows = json.loads(a.rows_json)
+        except Exception: rows = []
+    ml_data = {}
+    if a.ml_json:
+        try: ml_data = json.loads(a.ml_json)
+        except Exception: ml_data = {}
+    return jsonify(id=a.id, date=a.created_at.strftime("%d/%m/%Y %H:%M"), verdict=a.verdict,
+                   counts={"identical":a.identical,"discordant":a.discordant,"missing":a.missing},
+                   log10_lr=round(a.log10_lr, 2), p_value=a.p_value, anomaly=a.anomaly,
+                   hash_a=a.hash_a, hash_b=a.hash_b, ml=ml_data, rows=rows)
+
 
 @app.post("/api/scenario")
 def api_scenario():

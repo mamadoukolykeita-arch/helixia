@@ -43,6 +43,7 @@
 </details>
 
 <div class="card"><h2>Importation des profils</h2><p class="mu">Une ligne par locus : <code>LOCUS,allèle1,allèle2</code> · importez un fichier <b>CSV, TSV, TXT ou XLSX</b>, ou utilisez un scénario de démonstration ci-dessous.</p>
+<div class="row" style="margin-top:-2px"><button class="btn s" id="downloadTemplate" type="button">Télécharger un modèle CSV</button><span class="mu small">Conseil : garde l’en-tête <code>locus,allele1,allele2</code>.</span></div>
 <div class="row files"><label class="file">Importer l’échantillon A<input type="file" id="fileA" accept=".csv,.tsv,.txt,.xlsx"></label><label class="file">Importer l’échantillon B<input type="file" id="fileB" accept=".csv,.tsv,.txt,.xlsx"></label></div>
 <p class="mu" id="importStatus" role="status" aria-live="polite">Formats acceptés : CSV, TSV, TXT, XLSX · 100 Ko max · en-tête « locus » ignoré.</p>
 <div class="row"><button class="btn s" data-sc="same">Même personne</button><button class="btn s" data-sc="mosaic">Mosaïcisme</button><button class="btn s" data-sc="diff">Différentes</button><button class="btn s" data-sc="poor">Faible qualité</button></div>
@@ -64,7 +65,27 @@
 <p class="mu">Limites fonctionnelles assumées : fréquences synthétiques codées (pas de données réelles) et pas de validation sur données réelles autorisées depuis l’UI. Les courbes ROC et matrices de confusion sont générées sur données simulées.</p>
 </div>
 {% endif %}
-<div class="card"><h2>Historique</h2><div class="row" style="margin-bottom:8px"><button class="btn s" id="exportCsv" type="button">Exporter CSV</button><span id="exportStatus" class="mu" role="status" aria-live="polite"></span></div><div id="hist" class="mu" aria-live="polite"></div></div>
+<div class="card"><h2>Historique</h2>
+<div class="row hist-filters" style="margin-bottom:8px">
+  <label class="filter">Verdict
+    <select id="histFilter">
+      <option value="">Tous</option>
+      <option value="concordant">Concordance élevée</option>
+      <option value="mosaic">Partielle / mosaïque</option>
+      <option value="different">Discordance majeure</option>
+    </select>
+  </label>
+  <label class="filter">Recherche
+    <input id="histSearch" type="search" placeholder="Verdict ou empreinte…" maxlength="60">
+  </label>
+  <button class="btn s" id="histRefresh" type="button">Filtrer</button>
+  <button class="btn s" id="exportCsv" type="button">Exporter CSV</button>
+  <span id="exportStatus" class="mu" role="status" aria-live="polite"></span>
+</div>
+<p class="mu small">Clique sur une analyse pour rouvrir son détail et son rapport PDF.</p>
+<div id="hist" class="mu" aria-live="polite"></div>
+<div class="row" id="histPager" style="margin-top:8px"></div>
+</div>
 <meta name="csrf" content="{{ csrf_token() }}">
 <div class="footer-note">Helixia · interface pédagogique installable (PWA) · données synthétiques ou autorisées uniquement</div>
 <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='app.js') }}"></script>

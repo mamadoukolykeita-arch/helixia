@@ -111,6 +111,16 @@ code{background:rgba(10,20,36,.9);padding:2px 6px;border-radius:6px;color:#a7f3d
 .guide-item p{margin:0}
 @media(max-width:900px){.steps,.guide-grid{grid-template-columns:1fr}}
 
+/* Historique */
+.hist-link{background:none;border:0;color:var(--tx);padding:0;text-align:left;cursor:pointer;font:inherit}
+.hist-link:hover{color:var(--teal);text-decoration:underline}
+.hist-actions{display:flex;gap:10px;align-items:center}
+.hist-filters{align-items:flex-end}
+.filter{min-width:180px;flex:1}
+.filter input,.filter select{margin-top:4px}
+#histPager{justify-content:space-between;align-items:center}
+
+
 @media(max-width:980px){.auth-wrap{grid-template-columns:1fr}.hero-title{font-size:30px}.hero-img{height:240px}}
 /* Dashboard top banner */
 .dash-hero{display:flex;gap:18px;align-items:center;justify-content:space-between;overflow:hidden}

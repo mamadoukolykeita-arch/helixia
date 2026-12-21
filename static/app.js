@@ -33,18 +33,82 @@ document.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => {
   try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), `Scénario « ${b.textContent.trim()} » chargé. Tu peux lancer l’analyse.`, 'mu ok'); $('#ta').focus(); }
   catch(e){ statusBox($('#importStatus'), e.message, 'err'); }
 });
-async function history() {
-  const h = $('#hist'); if(!h) return; h.textContent = 'Chargement…';
+let histPage = 1;
+function renderAnalysis(d, opts={}) {
+  const outCard = $('#res'); const o = $('#out'); const pdf = $('#dlPdf');
+  outCard.hidden = false; o.textContent = '';
+  if (pdf && d.id) { pdf.hidden = false; pdf.href = '/api/report/' + d.id; }
+  const title = opts.fromHistory ? `Analyse #${d.id} — ${d.date || ''}` : null;
+  if (title) o.appendChild(el('p','mu', title));
+  const v = el('div', 'verdict'); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
+  const c = d.counts || {};
+  const kp = el('div','kpis');
+  const addKpi = (val, label) => { const k=el('div','kpi',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
+  addKpi(`${c.identical ?? 0}/13`, 'Loci identiques');
+  addKpi(String(d.log10_lr ?? '—'), 'log10 LR cumulé');
+  addKpi(typeof d.p_value === 'number' ? (d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)) : '—', 'p-valeur (simulation)');
+  addKpi(String(d.anomaly ?? '—'), 'Indice d’anomalie /100');
+  o.appendChild(kp);
+  [`Loci identiques : ${c.identical ?? 0}/13 · partiels : ${c.partial ?? 0} · discordants : ${c.discordant ?? 0} · manquants : ${c.missing ?? 0}`,
+   `log10 LR cumulé : ${d.log10_lr ?? '—'} · p-valeur (simulation) : ${typeof d.p_value === 'number' ? (d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)) : '—'}`,
+   `Indice d’anomalie : ${d.anomaly ?? '—'}/100`].forEach(t => o.appendChild(el('p', '', t)));
+  if (d.ml) o.appendChild(el('p','', `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+  if (d.ml_models) {
+    if (d.ml_models.decision_tree) o.appendChild(el('p','', `IA (arbre de décision) : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+    if (d.ml_models.linear_regression) o.appendChild(el('p','', `Régression linéaire (score d'anomalie prédit) : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
+  }
+  const ha = d.hash_a || '—', hb = d.hash_b || '—';
+  o.appendChild(el('p', '', `Empreintes SHA-256 : A ${ha} · B ${hb}`));
+  o.appendChild(el('p', 'mu', 'Limites : fréquences alléliques synthétiques, 13 loci, résultat pédagogique non probant juridiquement.'));
+  const t = $('#tbl'); t.textContent = '';
+  if (d.rows && d.rows.length) {
+    const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
+    d.rows.forEach(w => { const tr = el('tr'); [w.locus, w.a ? w.a.join('/') : '—', w.b ? w.b.join('/') : '—', w.status, w.lr >= 1000 ? w.lr.toExponential(1) : Number(w.lr).toFixed(3)].forEach(x => tr.appendChild(el('td', '', x))); t.appendChild(tr); });
+  }
+  return outCard;
+}
+
+async function openAnalysis(id) {
   try {
-    const rows = await api('/api/history'); h.textContent = '';
-    if (!rows.length) { h.appendChild(el('p','empty','Aucune analyse pour le moment. Lance une première analyse pour voir ton historique ici.')); return; }
+    const d = await api('/api/analysis/' + id);
+    const card = renderAnalysis(d, {fromHistory:true});
+    card.scrollIntoView({behavior:'smooth', block:'start'});
+  } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
+}
+
+async function history(page) {
+  const h = $('#hist'); if(!h) return;
+  if (typeof page === 'number') histPage = page;
+  h.textContent = 'Chargement…';
+  try {
+    const verdict = ($('#histFilter')?.value || '').trim();
+    const q = ($('#histSearch')?.value || '').trim();
+    const params = new URLSearchParams({page: String(histPage), per_page: '8'});
+    if (verdict) params.set('verdict', verdict);
+    if (q) params.set('q', q);
+    const data = await api('/api/history?' + params.toString());
+    const rows = data.items || [];
+    h.textContent = '';
+    if (!rows.length) { h.appendChild(el('p','empty','Aucune analyse trouvée.')); }
     rows.forEach(a => {
       const line = el('div', 'hist-row');
-      line.appendChild(el('span', '', `${a.date} · ${a.verdict} · log10 LR ${a.lr}`));
-      const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id;
-      pdf.title = 'Télécharger le rapport PDF'; line.appendChild(pdf);
+      const left = el('button', 'hist-link'); left.type='button';
+      left.textContent = `${a.date} · ${a.verdict} · log10 LR ${a.lr}`;
+      left.onclick = () => openAnalysis(a.id);
+      line.appendChild(left);
+      const actions = el('span','hist-actions');
+      const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id; pdf.title = 'Télécharger le rapport PDF';
+      actions.appendChild(pdf); line.appendChild(actions);
       h.appendChild(line);
     });
+    const pager = $('#histPager');
+    if (pager) {
+      pager.textContent = '';
+      pager.appendChild(el('span','mu', `Page ${data.page || 1} / ${data.pages || 1} · ${data.total || 0} analyse(s)`));
+      const prev = el('button','btn s','Précédent'); prev.type='button'; prev.disabled = (data.page||1) <= 1; prev.onclick = () => history((data.page||1)-1);
+      const next = el('button','btn s','Suivant'); next.type='button'; next.disabled = (data.page||1) >= (data.pages||1); next.onclick = () => history((data.page||1)+1);
+      pager.appendChild(prev); pager.appendChild(next);
+    }
   } catch(e){ h.textContent = ''; h.appendChild(el('p','err', e.message)); }
 }
 
@@ -134,32 +198,10 @@ if (goBtn) goBtn.onclick = async () => {
   setBusy(goBtn, true, 'Analyse en cours…');
   try {
     const d = await post('/api/analyze', {a: $('#ta').value, b: $('#tb').value});
-    outCard.hidden = false; o.textContent = '';
-    if (pdf && d.id) { pdf.hidden = false; pdf.href = '/api/report/' + d.id; }
-    const v = el('div', 'verdict'); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
-    const c = d.counts;
-    const kp = el('div','kpis');
-    const addKpi = (val, label) => { const k=el('div','kpi',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
-    addKpi(`${c.identical}/13`, 'Loci identiques');
-    addKpi(String(d.log10_lr), 'log10 LR cumulé');
-    addKpi(d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3), 'p-valeur (simulation)');
-    addKpi(String(d.anomaly), 'Indice d’anomalie /100');
-    o.appendChild(kp);
-    [`Loci identiques : ${c.identical}/13 · partiels : ${c.partial} · discordants : ${c.discordant} · manquants : ${c.missing}`,
-     `log10 LR cumulé : ${d.log10_lr} · p-valeur (simulation) : ${d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)}`,
-     `Indice d’anomalie : ${d.anomaly}/100`,
-     `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k, p]) => k + ' ' + Math.round(p * 100) + ' %').join(' · ')}`].forEach(t => o.appendChild(el('p', '', t)));
-    if (d.ml_models) {
-      if (d.ml_models.decision_tree) o.appendChild(el('p','', `IA (arbre de décision) : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
-      if (d.ml_models.linear_regression) o.appendChild(el('p','', `Régression linéaire (score d'anomalie prédit) : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
-    }
-    o.appendChild(el('p', '', `Empreintes SHA-256 : A ${d.hash_a} · B ${d.hash_b}`));
-    o.appendChild(el('p', 'mu', 'Limites : fréquences alléliques synthétiques, 13 loci, résultat pédagogique non probant juridiquement.'));
-    const t = $('#tbl'); t.textContent = ''; const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
-    d.rows.forEach(w => { const tr = el('tr'); [w.locus, w.a ? w.a.join('/') : '—', w.b ? w.b.join('/') : '—', w.status, w.lr >= 1000 ? w.lr.toExponential(1) : w.lr.toFixed(3)].forEach(x => tr.appendChild(el('td', '', x))); t.appendChild(tr); });
+    renderAnalysis(d);
     try { localStorage.setItem('helixia_onboarding_done','1'); const ob=$('#onboarding'); if(ob) ob.hidden=true; const gd=$('#guideDetails'); if(gd) gd.open=true; } catch {}
-    outCard.scrollIntoView({behavior:'smooth', block:'start'});
-    history();
+    $('#res').scrollIntoView({behavior:'smooth', block:'start'});
+    histPage = 1; history(1);
   } catch(e) {
     const errs = (e.data && e.data.errors) ? e.data.errors : [e.message || 'Erreur.'];
     errs.forEach(msg => eb.appendChild(el('div', 'err', msg)));
@@ -186,6 +228,15 @@ async function exportCsv(){
 }
 const ex = document.getElementById('exportCsv'); if(ex) ex.onclick = exportCsv;
 const rm = document.getElementById('refreshMetrics'); if (rm) rm.onclick = async () => { setBusy(rm, true, 'Actualisation…'); try{ await loadMetrics(); } finally{ setBusy(rm,false);} };
+const downloadTemplate = document.getElementById('downloadTemplate');
+if (downloadTemplate) downloadTemplate.onclick = () => {
+  const sample = ['locus,allele1,allele2','D8S1179,13,14','D21S11,29,30','D7S820,10,11','CSF1PO,12,12','D3S1358,15,16','TH01,7,9.3','D13S317,11,12','D16S539,11,13','vWA,17,18','TPOX,8,8','D18S51,12,14','D5S818,11,12','FGA,21,22'].join('\n');
+  const blob = new Blob([sample], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_modele_profil.csv';
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  statusBox($('#importStatus'), 'Modèle CSV téléchargé. Remplis-le puis importe-le dans A ou B.', 'mu ok');
+};
+
 const tm = document.getElementById('trainMl'); if (tm) tm.onclick = async () => {
   if (!confirm('Ré-entraîner les modèles maintenant ? Cela peut prendre un moment.')) return;
   setBusy(tm, true, 'Entraînement…');
@@ -228,7 +279,13 @@ if (openGuide) openGuide.onclick = () => { const gd=$('#guideDetails'); if(gd){ 
 const dismissOnboarding = $('#dismissOnboarding');
 if (dismissOnboarding) dismissOnboarding.onclick = hideOnboard;
 
-if ($('#hist')) history().then?.(() => {});
+const histFilter = $('#histFilter');
+const histSearch = $('#histSearch');
+const histRefresh = $('#histRefresh');
+if (histFilter) histFilter.onchange = () => history(1);
+if (histRefresh) histRefresh.onclick = () => history(1);
+if (histSearch) histSearch.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); history(1); } };
+if ($('#hist')) history(1);
 if ($('#metrics')) loadMetrics();
 if ($('#freqSet')) loadFreqSets();
 if ($('#charts')) loadCharts();

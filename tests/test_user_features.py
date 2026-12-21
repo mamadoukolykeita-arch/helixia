@@ -68,6 +68,23 @@ def test_import_csv_and_xlsx():
     assert r.status_code == 422
 
 
+def test_history_detail_and_filters():
+    c = register_login("hist@b.co")
+    s = c.post("/api/scenario", json={"kind": "same"}).get_json()
+    r = c.post("/api/analyze", json=s); assert r.status_code == 200
+    h = c.get('/api/history')
+    assert h.status_code == 200
+    data = h.get_json()
+    assert data['total'] >= 1 and len(data['items']) >= 1
+    aid = data['items'][0]['id']
+    d = c.get(f'/api/analysis/{aid}')
+    assert d.status_code == 200
+    body = d.get_json()
+    assert body['id'] == aid and isinstance(body['rows'], list) and len(body['rows']) == 13
+    f = c.get('/api/history?verdict=concordant&q=forte')
+    assert f.status_code == 200 and f.get_json()['total'] >= 1
+
+
 def test_pdf_report_and_charts():
     c = register_login("pdf@b.co")
     s = c.post("/api/scenario", json={"kind": "same"}).get_json()
