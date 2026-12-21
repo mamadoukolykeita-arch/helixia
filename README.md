@@ -21,9 +21,10 @@ Déploiement permanent : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA (mo
 - **Onboarding guidé** : exemple pré-rempli + guide pour comprendre LR, p-valeur, anomalie et verdict.
 - **Mot de passe oublié** : lien à usage unique valable 30 min. Envoyé par e-mail si `SMTP_*` est configuré. En local (démo) le lien peut s’afficher à l’écran ; en production (`FORCE_HTTPS=1`) il n’est jamais affiché sans SMTP (`SHOW_RESET_LINK`).
 - **Mon compte** : modification e-mail/mot de passe, suppression de l’historique, suppression du compte, export/confidentialité.
-- **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable.
+- **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable + aperçu après import.
 - **Historique** : filtres/recherche/pagination, réouverture du détail d’une analyse, export CSV.
-- **Rapport PDF / Graphiques** : rapport téléchargeable par analyse, et graphiques (concordance, ROC, métriques, matrice de confusion).
+- **Rapport PDF / Graphiques** : rapport téléchargeable par analyse, partage par lien (7 jours), et graphiques (concordance, ROC, métriques, matrice de confusion).
+- **PWA** : installable mobile, cache hors-ligne avec page dédiée.
 
 ## Démarrage local
 ```bash
