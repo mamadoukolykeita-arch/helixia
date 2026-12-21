@@ -119,6 +119,11 @@ code{background:rgba(10,20,36,.9);padding:2px 6px;border-radius:6px;color:#a7f3d
 .filter{min-width:180px;flex:1}
 .filter input,.filter select{margin-top:4px}
 #histPager{justify-content:space-between;align-items:center}
+.hist-left{display:flex;gap:10px;align-items:flex-start}
+.cmp-check{width:18px;height:18px;margin-top:2px}
+.compare-box{margin:10px 0 14px;padding:12px;border:1px solid var(--bd);border-radius:14px;background:rgba(10,20,36,.45)}
+.compare-box h3{margin:0 0 8px;font-size:16px}
+
 
 
 @media(max-width:980px){.auth-wrap{grid-template-columns:1fr}.hero-title{font-size:30px}.hero-img{height:240px}}

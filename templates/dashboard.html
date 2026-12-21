@@ -79,10 +79,12 @@
     <input id="histSearch" type="search" placeholder="Verdict ou empreinte…" maxlength="60">
   </label>
   <button class="btn s" id="histRefresh" type="button">Filtrer</button>
+  <button class="btn s" id="compareBtn" type="button">Comparer 2 analyses</button>
   <button class="btn s" id="exportCsv" type="button">Exporter CSV</button>
   <span id="exportStatus" class="mu" role="status" aria-live="polite"></span>
 </div>
-<p class="mu small">Clique sur une analyse pour rouvrir son détail et son rapport PDF.</p>
+<p class="mu small">Clique sur une analyse pour rouvrir son détail. Coche 2 analyses puis « Comparer ».</p>
+<div id="compareBox" class="compare-box" hidden></div>
 <div id="hist" class="mu" aria-live="polite"></div>
 <div class="row" id="histPager" style="margin-top:8px"></div>
 </div>

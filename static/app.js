@@ -94,10 +94,14 @@ async function history(page) {
     if (!rows.length) { h.appendChild(el('p','empty','Aucune analyse trouvée.')); }
     rows.forEach(a => {
       const line = el('div', 'hist-row');
+      const leftWrap = el('div','hist-left');
+      const cb = document.createElement('input'); cb.type='checkbox'; cb.className='cmp-check'; cb.value=String(a.id); cb.dataset.label=`#${a.id} · ${a.date}`;
+      cb.onchange = () => { const checked=[...document.querySelectorAll('.cmp-check:checked')]; if(checked.length>2){ cb.checked=false; statusBox($('#exportStatus'),'Choisis 2 analyses maximum pour comparer.','mu'); } };
       const left = el('button', 'hist-link'); left.type='button';
       left.textContent = `${a.date} · ${a.verdict} · log10 LR ${a.lr}`;
       left.onclick = () => openAnalysis(a.id);
-      line.appendChild(left);
+      leftWrap.appendChild(cb); leftWrap.appendChild(left);
+      line.appendChild(leftWrap);
       const actions = el('span','hist-actions');
       const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id; pdf.title = 'Télécharger le rapport PDF';
       actions.appendChild(pdf); line.appendChild(actions);
@@ -302,6 +306,31 @@ const histRefresh = $('#histRefresh');
 if (histFilter) histFilter.onchange = () => history(1);
 if (histRefresh) histRefresh.onclick = () => history(1);
 if (histSearch) histSearch.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); history(1); } };
+
+async function compareSelected() {
+  const ids = [...document.querySelectorAll('.cmp-check:checked')].map(x=>x.value);
+  const box = $('#compareBox');
+  if (ids.length !== 2) { statusBox($('#exportStatus'), 'Sélectionne exactement 2 analyses à comparer.', 'mu'); return; }
+  try {
+    const [a,b] = await Promise.all(ids.map(id => api('/api/analysis/' + id)));
+    box.hidden = false; box.textContent = '';
+    box.appendChild(el('h3','',`Comparaison #${a.id} vs #${b.id}`));
+    const t = el('table'); const hr = el('tr'); ['Indicateur', `#${a.id}`, `#${b.id}`, 'Delta'].forEach(x=>hr.appendChild(el('th','',x))); t.appendChild(hr);
+    const rows = [
+      ['Verdict', a.verdict, b.verdict, (a.verdict===b.verdict?'identique':'différent')],
+      ['Loci identiques', `${a.counts?.identical??0}/13`, `${b.counts?.identical??0}/13`, `${(b.counts?.identical??0)-(a.counts?.identical??0)}`],
+      ['Discordants', String(a.counts?.discordant??0), String(b.counts?.discordant??0), `${(b.counts?.discordant??0)-(a.counts?.discordant??0)}`],
+      ['log10(LR)', String(a.log10_lr), String(b.log10_lr), (Number(b.log10_lr)-Number(a.log10_lr)).toFixed(2)],
+      ['p-valeur', String(a.p_value), String(b.p_value), '—'],
+      ['Anomalie', String(a.anomaly), String(b.anomaly), `${(b.anomaly??0)-(a.anomaly??0)}`],
+    ];
+    rows.forEach(r => { const tr=el('tr'); r.forEach(v=>tr.appendChild(el('td','',String(v)))); t.appendChild(tr); });
+    const wrap = el('div','scroll'); wrap.appendChild(t); box.appendChild(wrap);
+    box.scrollIntoView({behavior:'smooth', block:'start'});
+  } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
+}
+const compareBtn = $('#compareBtn');
+if (compareBtn) compareBtn.onclick = compareSelected;
 if ($('#hist')) history(1);
 if ($('#metrics')) loadMetrics();
 if ($('#freqSet')) loadFreqSets();
