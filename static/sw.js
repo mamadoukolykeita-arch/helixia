@@ -1,4 +1,4 @@
-const CACHE = 'helixia-v10';
+const CACHE = 'helixia-v11';
 const ASSETS = [
   '/offline.html',
   '/static/style.css',

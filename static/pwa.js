@@ -18,4 +18,15 @@
     deferred.prompt();
     deferred.userChoice.finally(function () { deferred = null; btn.style.display = 'none'; });
   });
+  // Afficher / masquer le mot de passe (connexion, inscription, compte)
+  document.addEventListener('click', function (e) {
+    const t = e.target.closest && e.target.closest('[data-pw-toggle]');
+    if (!t) return;
+    const input = t.parentElement && t.parentElement.querySelector('input');
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    t.textContent = show ? 'Masquer' : 'Voir';
+    t.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+  });
 })();

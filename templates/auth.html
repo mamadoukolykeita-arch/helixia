@@ -24,8 +24,8 @@
     <h2>{{ 'Créer un compte' if mode=='register' else 'Connexion' }}</h2>
     <p class="mu">{{ 'Crée ton compte pour accéder au tableau de bord.' if mode=='register' else 'Connecte-toi pour lancer une analyse.' }}</p>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>E-mail<input name="email" type="email" required maxlength="190" autocomplete="username" placeholder="nom@exemple.com"></label>
-    <label>Mot de passe<input name="password" type="password" required minlength="{{ 12 if mode=='register' else 1 }}" autocomplete="{{ 'new-password' if mode=='register' else 'current-password' }}" placeholder="{{ '12 caractères min.' if mode=='register' else 'Votre mot de passe' }}"></label>
+    <label>E-mail<input name="email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" required maxlength="190" autocomplete="username" placeholder="nom@exemple.com"></label>
+    <label>Mot de passe<div class="pw-field"><input name="password" type="password" required minlength="{{ 12 if mode=='register' else 1 }}" autocomplete="{{ 'new-password' if mode=='register' else 'current-password' }}" placeholder="{{ '12 caractères min.' if mode=='register' else 'Votre mot de passe' }}"><button type="button" class="pw-toggle" data-pw-toggle aria-label="Afficher le mot de passe">Voir</button></div></label>
     {% if mode=='register' %}<p class="mu small">12 caractères min. avec majuscule, minuscule et chiffre.</p>{% endif %}
     <button class="btn btn-full">{{ 'S’inscrire' if mode=='register' else 'Se connecter' }}</button>
     <p class="mu switch">{% if mode=='login' %}Pas de compte ? <a href="{{ url_for('register') }}">Créer un compte</a> · <a href="{{ url_for('forgot_password') }}">Mot de passe oublié ?</a>{% else %}Déjà inscrit ? <a href="{{ url_for('login') }}">Se connecter</a>{% endif %}</p>
