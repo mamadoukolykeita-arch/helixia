@@ -137,3 +137,13 @@ def test_admin_bootstrap_env(monkeypatch):
         appmod.bootstrap_admin()
     assert c.get("/admin/audit").status_code == 200
     assert c.get("/admin/users").status_code == 200
+
+
+def test_https_post_without_referer():
+    """En prod/PWA iOS, aucun Referer n'est envoyé : le CSRF doit quand même valider."""
+    c = client()
+    base = "https://localhost"
+    c.post("/register", base_url=base, data={"email": "https@b.co", "password": "Abcdefghij12"})
+    r = c.post("/login", base_url=base, data={"email": "https@b.co", "password": "Abcdefghij12"})
+    assert r.status_code == 302 and r.headers["Location"] == "/"
+    assert c.get("/api/me", base_url=base).get_json()["email"] == "https@b.co"

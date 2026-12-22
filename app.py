@@ -31,6 +31,9 @@ app.config.update(
     SECRET_KEY=os.getenv("SECRET_KEY") or os.urandom(32).hex(),
     SQLALCHEMY_DATABASE_URI=_db_url,
     SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=https,
+    # En HTTPS (production/PWA iOS), le navigateur peut ne pas envoyer de Referer :
+    # le jeton CSRF signé + lié à la session suffit, sans dépendre du Referer.
+    WTF_CSRF_SSL_STRICT=False,
     PERMANENT_SESSION_LIFETIME=timedelta(minutes=20), MAX_CONTENT_LENGTH=100 * 1024)
 db = SQLAlchemy(app); bcrypt = Bcrypt(app); csrf = CSRFProtect(app)
 
@@ -85,7 +88,7 @@ limiter = Limiter(get_remote_address, app=app, default_limits=["200 per hour"], 
 Talisman(app, force_https=https, content_security_policy={
              "default-src": "'self'", "style-src": "'self' 'unsafe-inline'", "script-src": "'self'",
              "img-src": "'self' data:", "manifest-src": "'self'", "connect-src": "'self'",
-         }, content_security_policy_nonce_in=["script-src"], frame_options="DENY", referrer_policy="no-referrer")
+         }, content_security_policy_nonce_in=["script-src"], frame_options="DENY", referrer_policy="strict-origin-when-cross-origin")
 
 class User(db.Model):
     __tablename__ = "users"
