@@ -44,7 +44,9 @@ Ouvrir http://127.0.0.1:5001
 - `pytest -q` — lance les tests.
 
 ## Configuration
-Voir `.env.example`. Variables clés : `SECRET_KEY`, `DATABASE_URL` (SQLite local / Postgres Render), `FORCE_HTTPS`, `SMTP_*`, `SHOW_RESET_LINK`.
+Voir `.env.example`. Variables clés : `SECRET_KEY`, `DATABASE_URL` (SQLite local / Postgres Render), `FORCE_HTTPS`, `ADMIN_EMAIL`, `SMTP_*`, `SHOW_RESET_LINK`.
+
+`ADMIN_EMAIL` : sur Render (plan gratuit sans Shell), promeut au démarrage le compte inscrit avec cette adresse en administrateur (`/admin/audit`, `/admin/users`). Voir `DEPLOIEMENT_RENDER.md`.
 
 ## Limites assumées
 - Pas de calcul de probabilités d'appariement aléatoire (fréquences populationnelles non intégrées).

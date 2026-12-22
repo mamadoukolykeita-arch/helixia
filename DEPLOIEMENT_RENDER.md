@@ -32,11 +32,15 @@ Elle ne change pas et fonctionne sur téléphone, ordinateur et chez tes amis, m
 - Plan gratuit : le service peut se mettre en veille après inactivité ; le premier chargement prend ~30-60 s.
 - Inscris-toi sur l’URL, puis donne le lien à tes amis.
 
-## 4) (Optionnel) Compte admin
-Dans Render → ton service → **Shell** :
-```bash
-flask --app app create-admin ton@email.com
-```
+## 4) (Optionnel) Compte admin — sans Shell (plan gratuit)
+Le **Shell Render n’est pas disponible sur le plan gratuit**. Pour créer ton compte admin :
+1. Inscris-toi normalement sur `https://helixia-app.onrender.com` avec l’adresse que tu veux rendre administrateur.
+2. Dans Render → `helixia-app` → **Environment**, ajoute la variable :
+   `ADMIN_EMAIL = ton@email.com` (exactement la même adresse).
+3. Redéploie (`Manual Deploy` → `Deploy latest commit`). Au démarrage, ce compte est promu administrateur (mot de passe inchangé).
+4. Tu accèdes alors à **Audit** (`/admin/audit`) et **Utilisateurs** (`/admin/users`) depuis le menu du tableau de bord.
+
+Alternative (plan payant avec Shell activé) : `flask --app app create-admin ton@email.com`.
 
 ## Notes techniques
 - `render.yaml` utilise une **base Postgres managée** (`fromDatabase`) : les données survivent aux redéploiements.

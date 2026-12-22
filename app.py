@@ -56,6 +56,20 @@ def ensure_schema():
     except Exception:
         db.session.rollback()
 
+def bootstrap_admin():
+    """Sur plan gratuit Render (pas de Shell), promeut le compte ADMIN_EMAIL en admin au démarrage."""
+    email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    if not email:
+        return
+    u = User.query.filter_by(email=email).first()
+    if not u:
+        app.logger.warning("ADMIN_EMAIL=%s : compte introuvable. Inscris-toi d'abord avec cet e-mail puis redéploie.", email)
+        return
+    if u.role != "admin" or not u.is_active:
+        u.role = "admin"; u.is_active = True; u.failed_attempts = 0; u.locked_until = None
+        db.session.commit()
+        app.logger.info("Compte administrateur activé : %s", email)
+
 _schema_ready = False
 
 @app.before_request
@@ -64,6 +78,7 @@ def _ensure_schema_once():
     if _schema_ready:
         return
     ensure_schema()
+    bootstrap_admin()
     _schema_ready = True
 
 limiter = Limiter(get_remote_address, app=app, default_limits=["200 per hour"], storage_uri="memory://")
@@ -711,7 +726,7 @@ def _500(e):
     return render_template('error.html', code=500, title="Erreur interne", message="Une erreur est survenue. Réessaie dans un instant."), 500
 
 @app.cli.command("init-db")
-def init_db(): ensure_schema(); click.echo("Base initialisée.")
+def init_db(): ensure_schema(); bootstrap_admin(); click.echo("Base initialisée.")
 
 @app.cli.command("create-admin")
 @click.argument("email")

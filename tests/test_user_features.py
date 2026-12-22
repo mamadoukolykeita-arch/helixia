@@ -123,3 +123,17 @@ def test_pdf_report_and_charts():
     d = ch.get_json()
     assert d["roc"] and d["roc"].startswith("data:image/svg+xml;base64,")
     assert d["bars"] and d["confusion"]
+
+
+def test_admin_bootstrap_env(monkeypatch):
+    c = register_login("boss@b.co")
+    assert c.get("/admin/audit").status_code == 403
+    monkeypatch.setenv("ADMIN_EMAIL", "absent@b.co")
+    with a.app_context():
+        appmod.bootstrap_admin()
+        assert appmod.User.query.filter_by(email="absent@b.co").first() is None
+    monkeypatch.setenv("ADMIN_EMAIL", "boss@b.co")
+    with a.app_context():
+        appmod.bootstrap_admin()
+    assert c.get("/admin/audit").status_code == 200
+    assert c.get("/admin/users").status_code == 200
