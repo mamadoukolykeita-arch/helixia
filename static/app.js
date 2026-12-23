@@ -3,6 +3,12 @@ const csrf = csrfMeta ? csrfMeta.content : '';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const statusBox = (node, msg, kind='mu') => { if (!node) return; node.className = kind; node.textContent = msg; };
+const fmtP = p => typeof p === 'number' ? (p < 0.001 ? '< 0,001' : p.toFixed(3).replace('.', ',')) : '—';
+const downloadBlob = (blob, name) => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); // iOS Safari annule si révoqué immédiatement
+};
 const setBusy = (btn, busy, label) => {
   if (!btn) return;
   if (!btn.dataset.label) btn.dataset.label = btn.textContent.trim();
@@ -48,11 +54,11 @@ function renderAnalysis(d, opts={}) {
   const addKpi = (val, label) => { const k=el('div','kpi',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
   addKpi(`${c.identical ?? 0}/13`, 'Loci identiques');
   addKpi(String(d.log10_lr ?? '—'), 'log10 LR cumulé');
-  addKpi(typeof d.p_value === 'number' ? (d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)) : '—', 'p-valeur (simulation)');
+  addKpi(fmtP(d.p_value), 'p-valeur (simulation)');
   addKpi(String(d.anomaly ?? '—'), 'Indice d’anomalie /100');
   o.appendChild(kp);
   [`Loci identiques : ${c.identical ?? 0}/13 · partiels : ${c.partial ?? 0} · discordants : ${c.discordant ?? 0} · manquants : ${c.missing ?? 0}`,
-   `log10 LR cumulé : ${d.log10_lr ?? '—'} · p-valeur (simulation) : ${typeof d.p_value === 'number' ? (d.p_value < 0.001 ? '< 0,001' : d.p_value.toFixed(3)) : '—'}`,
+   `log10 LR cumulé : ${d.log10_lr ?? '—'} · p-valeur (simulation) : ${fmtP(d.p_value)}`,
    `Indice d’anomalie : ${d.anomaly ?? '—'}/100`].forEach(t => o.appendChild(el('p', '', t)));
   if (d.ml) o.appendChild(el('p','', `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
   if (d.ml_models) {
@@ -235,8 +241,7 @@ async function exportCsv(){
     const esc = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
     const csv = [cols.join(',')].concat(rows.map(row => cols.map(c => esc(row[c])).join(','))).join('\n');
     const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_historique.csv';
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+    downloadBlob(blob, 'helixia_historique.csv');
     statusBox($('#exportStatus'), `${rows.length} analyse(s) exportée(s).`, 'mu ok');
   } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
   finally { setBusy(btn, false); }
@@ -247,8 +252,7 @@ const downloadTemplate = document.getElementById('downloadTemplate');
 if (downloadTemplate) downloadTemplate.onclick = () => {
   const sample = ['locus,allele1,allele2','D8S1179,13,14','D21S11,29,30','D7S820,10,11','CSF1PO,12,12','D3S1358,15,16','TH01,7,9.3','D13S317,11,12','D16S539,11,13','vWA,17,18','TPOX,8,8','D18S51,12,14','D5S818,11,12','FGA,21,22'].join('\n');
   const blob = new Blob([sample], {type:'text/csv;charset=utf-8;'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'helixia_modele_profil.csv';
-  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  downloadBlob(blob, 'helixia_modele_profil.csv');
   statusBox($('#importStatus'), 'Modèle CSV téléchargé. Remplis-le puis importe-le dans A ou B.', 'mu ok');
 };
 

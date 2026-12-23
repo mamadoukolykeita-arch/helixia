@@ -9,7 +9,10 @@ def run(kind, seed=3):
 
 def test_same(): r = run("same"); assert r["counts"]["identical"] == 13 and "forte" in r["verdict"] and r["p_value"] < 0.01
 def test_diff(): assert "Exclusion" in run("diff")["verdict"]
-def test_mosaic(): r = run("mosaic"); assert r["counts"]["extra"] >= 1 and r["counts"]["discordant"] == 0
+def test_mosaic():
+    r = run("mosaic")
+    # mosaïcisme : au moins un locus partiellement concordant, aucun discordant complet
+    assert r["counts"]["partial"] >= 1 and r["counts"]["discordant"] == 0
 def test_validation():
     _, e = engine.parse_profile("XSS<script>,12,13\nFGA,abc"); assert len(e) == 2
     _, e = engine.parse_profile("x" * 30000); assert e

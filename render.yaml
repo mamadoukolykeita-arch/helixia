@@ -1,3 +1,5 @@
+# Blueprint de référence. Le service de production actuel s'appelle "helixia-app"
+# et utilise la base Postgres existante "cellid-db" (voir Render Dashboard).
 databases:
   - name: helixia-db
     databaseName: helixia
@@ -6,7 +8,7 @@ databases:
 
 services:
   - type: web
-    name: helixia
+    name: helixia-app
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt && python -m flask --app app init-db && python -m flask --app app train-ml

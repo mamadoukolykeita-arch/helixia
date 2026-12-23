@@ -68,8 +68,12 @@ def parse_profile(text):
     prof, err = {}, []
     if len(text) > 20000:
         return {}, ["Entrée trop volumineuse (max 20 Ko)."]
+    lines = text.splitlines()
+    non_empty = sum(1 for ln in lines if ln.strip() and not ln.strip().lower().startswith("locus"))
+    if non_empty > 60:
+        return {}, ["Trop de lignes (max 60)."]
     low = {k.lower(): k for k in L}
-    for i, ln in enumerate(text.splitlines()[:60], 1):
+    for i, ln in enumerate(lines, 1):
         ln = ln.strip()
         if not ln or ln.lower().startswith("locus"):
             continue
@@ -78,7 +82,7 @@ def parse_profile(text):
         if not k:
             err.append(f"Ligne {i} : locus inconnu ou non autorisé."); continue
         al = c[1:]
-        if not 1 <= len(al) <= 3 or not all(ALLELE.match(a) for a in al):
+        if not 1 <= len(al) <= 2 or not all(ALLELE.match(a) for a in al):
             err.append(f"Ligne {i} : allèles invalides ({k})."); continue
         if k in prof:
             err.append(f"Ligne {i} : locus {k} en double."); continue
@@ -93,7 +97,8 @@ def compare(A, B):
         a, b = A.get(k), B.get(k)
         if not a or not b:
             rows.append({"locus": k, "status": "missing", "lr": 1.0, "flags": [], "a": a, "b": b}); continue
-        shared = [x for x in a if x in b]; fl = []
+        shared = [x for x in a if x in b]
+        fl = []
         if a == b:
             st, lr = "identical", 0.99 / genotype_freq(k, a)
         elif shared:
@@ -144,7 +149,7 @@ def scenario(kind, rng, noise=0.0):
     if kind == "mosaic":
         for k in rng.sample(ks, rng.randint(1, 3)):
             x = rng.choice(FQ[k][0])
-            if x not in B[k]: B[k] = sorted(B[k] + [x])
+            if x not in B[k]: B[k] = sorted({B[k][0], x})
     if kind == "poor":
         for k in rng.sample(ks, rng.randint(2, 4)):
             if len(A[k]) > 1: B[k] = [A[k][0]]

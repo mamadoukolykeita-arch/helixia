@@ -1,4 +1,4 @@
-const CACHE = 'helixia-v11';
+const CACHE = 'helixia-v12';
 const ASSETS = [
   '/offline.html',
   '/static/style.css',
@@ -32,27 +32,31 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
 
-  // Navigations: network only. Never return a redirected response from SW (iOS Safari PWA error).
+  // Navigations : ne JAMAIS renvoyer de réponse redirigée depuis le Service Worker
+  // (erreur iOS Safari "Response served by service worker has redirections").
+  // En ligne, on laisse le navigateur suivre les redirections lui-même.
   if (e.request.mode === 'navigate') {
-    e.respondWith((async () => {
-      try {
-        const resp = await fetch(e.request);
-        return resp; // pass-through; browser handles redirects
-      } catch {
-        const off = await caches.match('/offline.html');
-        return off || new Response('Hors ligne', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-      }
-    })());
+    if (self.navigator && self.navigator.onLine === false) {
+      e.respondWith(caches.match('/offline.html'));
+    }
     return;
   }
 
-  // Non-navigation: network-first for API/auth/share, cache-first for static assets.
-  const networkFirst = url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') ||
+  // API : réponse JSON 503 hors ligne (jamais du HTML qui ferait planter le JS).
+  if (url.pathname.startsWith('/api/')) {
+    e.respondWith(fetch(e.request).catch(() => new Response(
+      JSON.stringify({ error: 'Hors ligne. Vérifie ta connexion.' }),
+      { status: 503, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+    )));
+    return;
+  }
+
+  const networkFirst = url.pathname.startsWith('/admin') ||
     url.pathname.startsWith('/login') || url.pathname.startsWith('/register') ||
     url.pathname.startsWith('/logout') || url.pathname.startsWith('/share/');
 
   if (networkFirst) {
-    e.respondWith(fetch(e.request).catch(async () => (await caches.match('/offline.html')) || Response.error()));
+    e.respondWith(fetch(e.request).catch(() => Response.error()));
     return;
   }
 
@@ -68,7 +72,7 @@ self.addEventListener('fetch', e => {
       return resp;
     } catch {
       if (cached) return cached;
-      return (await caches.match('/offline.html')) || Response.error();
+      return Response.error();
     }
   })());
 });

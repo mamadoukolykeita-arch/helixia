@@ -10,13 +10,13 @@
     e.preventDefault();
     deferred = e;
     const btn = document.getElementById('installBtn');
-    if (btn) btn.style.display = 'inline-flex';
+    if (btn) btn.hidden = false;
   });
   document.addEventListener('click', function (e) {
     const btn = e.target.closest && e.target.closest('#installBtn');
     if (!btn || !deferred) return;
     deferred.prompt();
-    deferred.userChoice.finally(function () { deferred = null; btn.style.display = 'none'; });
+    deferred.userChoice.finally(function () { deferred = null; btn.hidden = true; });
   });
   // Afficher / masquer le mot de passe (connexion, inscription, compte)
   document.addEventListener('click', function (e) {

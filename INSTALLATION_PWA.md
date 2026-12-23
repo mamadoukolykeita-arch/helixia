@@ -25,7 +25,7 @@ Le nom **Helixia** évoque donc :
 2. Clique sur **Installer l’application** (bouton en bas à droite si disponible) ou menu → **Enregistrer et partager** → **Installer la page en tant qu’application**.
 
 ## Important
-- Sur **HTTP local** (`127.0.0.1`), l’installation PWA fonctionne sur l’appareil lui-même.
-- Sur un autre téléphone, utilise l’URL publique HTTPS de Render. Le lien local `127.0.0.1` ne fonctionne jamais sur un autre appareil.
+- L’installation PWA nécessite **HTTPS** (ou `localhost` sur ordinateur). Sur iPhone, Safari exige HTTPS : utilise l’URL publique Render `https://helixia-app.onrender.com`.
+- Le lien local `127.0.0.1` ne fonctionne jamais sur un autre appareil.
 - Après une mise à jour du code, redéploie sur Render pour que l’interface/mise à jour soit visible partout.
 

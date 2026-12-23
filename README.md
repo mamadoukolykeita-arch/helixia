@@ -12,10 +12,10 @@ Le nom **Helixia** évoque donc :
 - l’**identité génétique** (ce que les profils STR permettent de comparer) ;
 - une approche **moderne et lisible** de l’analyse biologique (la terminaison « -ia » donne un nom court, mémorisable, adapté à une application mobile).
 ## Lien public / mobile
-- **Lien permanent (Render, 24h/24, même Mac éteint)** : https://helixia-app.onrender.com (déjà en ligne).
-- **Lien temporaire** : voir `/tmp/helixia_public_url.txt` / raccourci Bureau `HELIXIA-PUBLIC.webloc` (dépend du Mac allumé ; change à chaque redémarrage du tunnel).
+- **Lien permanent (Render, 24h/24, même Mac éteint)** : https://helixia-app.onrender.com
+- **Raccourci Bureau** : `HELIXIA-LIEN.txt` / `HELIXIA-PUBLIC.webloc` pointent vers ce lien permanent.
 
-Déploiement permanent : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA (mobile, installable : Safari → Sur l’écran d’accueil / Chrome → Installer l’application).
+Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (Safari iOS → Partager → Sur l’écran d’accueil ; Chrome → Installer l’application). L’installation PWA nécessite HTTPS.
 
 ## Parcours utilisateur
 - **Onboarding guidé** : exemple pré-rempli + guide pour comprendre LR, p-valeur, anomalie et verdict.
@@ -49,7 +49,7 @@ Voir `.env.example`. Variables clés : `SECRET_KEY`, `DATABASE_URL` (SQLite loca
 `ADMIN_EMAIL` : sur Render (plan gratuit sans Shell), promeut au démarrage le compte inscrit avec cette adresse en administrateur (`/admin/audit`, `/admin/users`). Voir `DEPLOIEMENT_RENDER.md`.
 
 ## Limites assumées
-- Pas de calcul de probabilités d'appariement aléatoire (fréquences populationnelles non intégrées).
+- Fréquences alléliques **synthétiques** (pas de base populationnelle réelle) : le LR/p-valeur est pédagogique, pas une preuve d’identité.
 - Apparentés non modélisés (risque faux positif proche).
-- Profil partiel (`incomplet`) rendu explicite.
-- Profils bruts jamais stockés (empreintes SHA-256 uniquement). IA entraînée sur données simulées (pédagogique).
+- Profils partiels et allèles hors plage signalés explicitement par locus.
+- Les analyses sont stockées dans le compte (allèles, empreintes SHA-256, métriques) pour l’historique/le PDF ; l’utilisateur peut tout supprimer. IA entraînée sur données simulées (pédagogique).

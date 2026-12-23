@@ -4,7 +4,7 @@
 - Métriques d'évaluation : accuracy, précision, rappel, F1, matrice de confusion, MAE, RMSE, R².
 Entraîné sur profils SYNTHÉTIQUES. Évalué sur un jeu de test indépendant, plus bruité (limite de circularité).
 """
-import random, joblib, numpy as np
+import os, random, joblib, numpy as np
 from pathlib import Path
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.tree import DecisionTreeClassifier
@@ -80,7 +80,9 @@ def train(n=4000, seed=1):
 
     bundle = {"rf": rf, "dt": dt, "reg": reg, "classes": list(rf.classes_), "features": FEATURE_NAMES}
     MODEL.parent.mkdir(exist_ok=True)
-    joblib.dump(bundle, MODEL)
+    tmp = MODEL.with_suffix(".joblib.tmp")
+    joblib.dump(bundle, tmp)
+    os.replace(tmp, MODEL)  # écriture atomique : pas de lecture d'un fichier partiel
 
     metrics = {
         "dataset": {"train_size": int(n), "test_size": int(len(yte)), "test_noise": 0.08, "features": FEATURE_NAMES},

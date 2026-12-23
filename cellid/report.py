@@ -45,7 +45,7 @@ def build_report(analysis, email):
 
     info = Table([
         [p("Référence", sub), p(f"#{analysis.id}", normal)],
-        [p("Date", sub), p(analysis.created_at.strftime("%d/%m/%Y %H:%M"), normal)],
+        [p("Date", sub), p(analysis.created_at.strftime("%d/%m/%Y %H:%M") if analysis.created_at else "—", normal)],
         [p("Compte", sub), p(email, normal)],
     ], colWidths=[32 * mm, 134 * mm], hAlign="LEFT")
     info.setStyle(TableStyle([
@@ -59,8 +59,8 @@ def build_report(analysis, email):
 
     kpi = Table([
         [p("Loci identiques", sub), p("Discordants", sub), p("Manquants", sub), p("log10 LR", sub), p("Indice d’anomalie", sub)],
-        [p(f"{analysis.identical}/13", normal), p(analysis.discordant, normal), p(analysis.missing, normal),
-         p(round(analysis.log10_lr, 2), normal), p(f"{analysis.anomaly}/100", normal)],
+        [p(f"{analysis.identical or 0}/13", normal), p(analysis.discordant or 0, normal), p(analysis.missing or 0, normal),
+         p(round(analysis.log10_lr or 0.0, 2), normal), p(f"{analysis.anomaly or 0}/100", normal)],
     ], colWidths=[34 * mm] * 5, hAlign="LEFT")
     kpi.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), NAVY),
@@ -72,7 +72,7 @@ def build_report(analysis, email):
         ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
     story += [kpi, Spacer(1, 2 * mm),
-              p(f"p-valeur (simulation) : {analysis.p_value:.4f} · empreintes SHA-256 : {analysis.hash_a[:16]} / {analysis.hash_b[:16]}", small)]
+              p(f"p-valeur (simulation) : {(analysis.p_value or 0.0):.4f} · empreintes SHA-256 : {(analysis.hash_a or '')[:16]} / {(analysis.hash_b or '')[:16]}", small)]
 
     story += [p("Détail par locus", h)]
     try:

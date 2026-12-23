@@ -30,7 +30,7 @@
       <div class="kpi"><b>{{ user.created_at.strftime('%d/%m/%Y') if user.created_at else '—' }}</b><span>Membre depuis</span></div>
       <div class="kpi"><b>{{ 'Actif' if user.is_active else 'Inactif' }}</b><span>Statut</span></div>
     </div>
-    <p class="mu">Tes profils BRUTS ne sont jamais stockés : seules les empreintes SHA-256 et les métriques sont conservées.</p>
+    <p class="mu">Tes analyses (allèles saisis, empreintes SHA-256 et métriques) sont conservées pour l’historique et le PDF. Tu peux exporter puis supprimer ton historique ou ton compte à tout moment.</p>
     <p class="mu switch"><a href="{{ url_for('home') }}">← Retour au tableau de bord</a></p>
   </div>
 </div>

@@ -110,6 +110,22 @@ def test_share_report_link():
     assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"
 
 
+def test_delete_account_after_share_keeps_audit_valid():
+    c = register_login("gone@b.co")
+    s = c.post("/api/scenario", json={"kind": "same"}).get_json()
+    r = c.post("/api/analyze", json=s); assert r.status_code == 200
+    aid = r.get_json()["id"]
+    assert c.post(f"/api/report/{aid}/share").status_code == 200
+    # delete analyses then account: must not 500 and must keep audit chain valid
+    r = c.post("/account/delete-analyses", data={"current_password": "Abcdefghij12"})
+    assert r.status_code == 302
+    r = c.post("/account/delete", data={"current_password": "Abcdefghij12"})
+    assert r.status_code == 302
+    with appmod.app.app_context():
+        rows, ok = appmod._audit_rows()
+        assert ok and len(rows) >= 1
+
+
 def test_pdf_report_and_charts():
     c = register_login("pdf@b.co")
     s = c.post("/api/scenario", json={"kind": "same"}).get_json()
@@ -140,10 +156,22 @@ def test_admin_bootstrap_env(monkeypatch):
 
 
 def test_https_post_without_referer():
-    """En prod/PWA iOS, aucun Referer n'est envoyé : le CSRF doit quand même valider."""
-    c = client()
-    base = "https://localhost"
-    c.post("/register", base_url=base, data={"email": "https@b.co", "password": "Abcdefghij12"})
-    r = c.post("/login", base_url=base, data={"email": "https@b.co", "password": "Abcdefghij12"})
-    assert r.status_code == 302 and r.headers["Location"] == "/"
-    assert c.get("/api/me", base_url=base).get_json()["email"] == "https@b.co"
+    """En prod/PWA iOS, aucun Referer n'est envoyé : le POST HTTPS doit être accepté."""
+    old = a.config.get("WTF_CSRF_ENABLED")
+    a.config["WTF_CSRF_ENABLED"] = True
+    try:
+        c = client()
+        # GET pour établir session + récupérer CSRF, puis POST sans Referer.
+        page = c.get("/register", base_url="https://localhost")
+        token = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+        r = c.post("/register", base_url="https://localhost",
+                   data={"csrf_token": token, "email": "https@b.co", "password": "Abcdefghij12"})
+        assert r.status_code == 302
+        page = c.get("/login", base_url="https://localhost")
+        token = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+        r = c.post("/login", base_url="https://localhost",
+                   data={"csrf_token": token, "email": "https@b.co", "password": "Abcdefghij12"})
+        assert r.status_code == 302 and r.headers["Location"] == "/"
+        assert c.get("/api/me", base_url="https://localhost").get_json()["email"] == "https@b.co"
+    finally:
+        a.config["WTF_CSRF_ENABLED"] = old
