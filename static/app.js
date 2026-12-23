@@ -242,7 +242,7 @@ async function exportCsv(){
     const csv = [cols.join(',')].concat(rows.map(row => cols.map(c => esc(row[c])).join(','))).join('\n');
     const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
     downloadBlob(blob, 'helixia_historique.csv');
-    statusBox($('#exportStatus'), `${rows.length} analyse(s) exportée(s).`, 'mu ok');
+    statusBox($('#exportStatus'), `${rows.length} exportée(s).`, 'mu ok');
   } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
   finally { setBusy(btn, false); }
 }
@@ -253,7 +253,7 @@ if (downloadTemplate) downloadTemplate.onclick = () => {
   const sample = ['locus,allele1,allele2','D8S1179,13,14','D21S11,29,30','D7S820,10,11','CSF1PO,12,12','D3S1358,15,16','TH01,7,9.3','D13S317,11,12','D16S539,11,13','vWA,17,18','TPOX,8,8','D18S51,12,14','D5S818,11,12','FGA,21,22'].join('\n');
   const blob = new Blob([sample], {type:'text/csv;charset=utf-8;'});
   downloadBlob(blob, 'helixia_modele_profil.csv');
-  statusBox($('#importStatus'), 'Modèle CSV téléchargé. Remplis-le puis importe-le dans A ou B.', 'mu ok');
+  statusBox($('#importStatus'), 'Modèle CSV téléchargé.', 'mu ok');
 };
 
 const shareReport = document.getElementById('shareReport');
@@ -299,23 +299,7 @@ const af = document.getElementById('applyFreq'); if (af) af.onclick = async () =
   } catch(e){ statusBox($('#freqStatus'), e.message, 'err'); }
   finally { setBusy(af, false); }
 };
-const onboard = $('#onboarding');
-const hideOnboard = () => { if(onboard) onboard.hidden = true; try{ localStorage.setItem('helixia_onboarding_done','1'); }catch{} };
-const showOnboard = () => { if(onboard) onboard.hidden = false; };
-if (onboard) {
-  try { if (localStorage.getItem('helixia_onboarding_done') === '1') onboard.hidden = true; } catch {}
-}
-const tryExample = $('#tryExample');
-if (tryExample) tryExample.onclick = async () => {
-  const btn = document.querySelector('[data-sc="same"]');
-  if (btn) { btn.click(); statusBox($('#importStatus'), 'Exemple chargé. Clique sur « Analyser » pour voir le rapport.', 'mu ok'); }
-  const gd = $('#guideDetails'); if (gd) gd.open = false;
-  $('#go')?.scrollIntoView({behavior:'smooth', block:'center'});
-};
-const openGuide = $('#openGuide');
-if (openGuide) openGuide.onclick = () => { const gd=$('#guideDetails'); if(gd){ gd.open = true; gd.scrollIntoView({behavior:'smooth', block:'start'}); } };
-const dismissOnboarding = $('#dismissOnboarding');
-if (dismissOnboarding) dismissOnboarding.onclick = hideOnboard;
+
 
 const histFilter = $('#histFilter');
 const histSearch = $('#histSearch');
