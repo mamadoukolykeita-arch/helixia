@@ -1,8 +1,7 @@
 {% extends "base.html" %}
-{% block nav %}<nav><a href="{{ url_for('home') }}">Tableau de bord</a><a href="{{ url_for('admin_audit') }}">Journal d’audit</a></nav>{% endblock %}
+{% block nav %}<nav><a href="{{ url_for('home') }}">Accueil</a><a href="{{ url_for('admin_audit') }}">Audit</a></nav>{% endblock %}
 {% block body %}
-<div class="card"><h2>Administration des utilisateurs</h2>
-<p class="mu">Gestion des comptes (rôle, activation, réinitialisation du mot de passe). Actions journalisées.</p>
+<div class="card"><h2>Utilisateurs</h2>
 <div class="scroll"><table>
 <tr><th>Identifiant</th><th>Nom / Prénom</th><th>Téléphone</th><th>Ville / Quartier</th><th>Rôle</th><th>Actif</th><th>Actions</th></tr>
 {% for u in users %}
@@ -32,7 +31,6 @@
 </tr>
 {% endfor %}
 </table></div>
-<p><a href="{{ url_for('home') }}">Retour</a></p>
 </div>
 <script nonce="{{ csp_nonce() }}">
 document.querySelectorAll('form[data-confirm]').forEach(f => {

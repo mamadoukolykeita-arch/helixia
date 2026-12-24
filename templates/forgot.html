@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block body %}
 <div class="card gate auth-card narrow">
-  <p class="eyebrow">Récupération d’accès</p>
   <h2>Mot de passe oublié</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

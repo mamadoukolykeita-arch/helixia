@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block nav %}<nav><a href="{{ url_for('home') }}">Tableau de bord</a><a href="{{ url_for('admin_users') }}">Utilisateurs</a></nav>{% endblock %}
-{% block body %}<div class="card"><h2>Journal d’audit</h2>
-<p>{{ n }} entrées · intégrité de la chaîne : <b>{{ 'VALIDE' if ok else 'ALTÉRÉE' }}</b></p>
-<p><a class="btn s" href="{{ url_for('admin_audit_export') }}" target="_blank">Exporter le journal (JSON)</a></p>
+{% block nav %}<nav><a href="{{ url_for('home') }}">Accueil</a><a href="{{ url_for('admin_users') }}">Utilisateurs</a></nav>{% endblock %}
+{% block body %}
+<div class="card"><div class="result-head"><h2>Audit</h2><a class="btn s" href="{{ url_for('admin_audit_export') }}">Exporter JSON</a></div>
+<p class="mu small">{{ n }} entrées · {{ 'VALIDE' if ok else 'ALTÉRÉE' }}</p>
 <div class="scroll"><table><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Empreinte</th></tr>
 {% for r in rows %}<tr><td>{{ r.created_at }}</td><td>{{ r.user_id or '—' }}</td><td>{{ r.action }}</td><td>{{ r.hash[:12] }}</td></tr>{% endfor %}</table></div>
-<p><a href="{{ url_for('home') }}">Retour</a></p></div>{% endblock %}
+</div>{% endblock %}

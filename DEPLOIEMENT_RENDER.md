@@ -46,5 +46,5 @@ Alternative (plan payant avec Shell activé) : `flask --app app create-admin ton
 - `render.yaml` utilise une **base Postgres managée** (`fromDatabase`) : les données survivent aux redéploiements.
 - Un seul worker gunicorn avec 4 threads : le limiteur de débit en mémoire reste cohérent.
 - `SECRET_KEY` est généré une fois par Render puis conservé ; `FORCE_HTTPS=1` active les cookies sécurisés.
-- Pour les e-mails « mot de passe oublié », ajoute les variables `SMTP_*` dans Render (voir `.env.example`). Sans elles, aucun mail n’est envoyé en production.
+- Pour les e-mails « mot de passe oublié », Render bloque souvent le SMTP sortant (port 587). Préférer un relais HTTPS : créer une clé sur https://resend.com, vérifier une adresse/domaine, puis ajouter dans Render `MAIL_API_URL=https://api.resend.com/emails`, `MAIL_API_KEY=re_…`, `SMTP_FROM=Helixia <no-reply@votre-domaine>`. Brevo est aussi pris en charge (`MAIL_API_URL=https://api.brevo.com/v3/smtp/email`). Sans configuration, aucun mail n’est envoyé en production (réinitialisation possible par `/admin/users`).
 - Ne commite jamais ton fichier `.env` (déjà ignoré par `.gitignore`).

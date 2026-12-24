@@ -3,11 +3,20 @@
   const meta = document.querySelector('meta[name=csrf]');
   const csrf = meta ? meta.content : '';
   const $ = id => document.getElementById(id);
+  const UI = window.HLX || {toast:()=>{}, confirm:m=>Promise.resolve(confirm(m))};
 
   function status(node, msg, ok) {
     if (!node) return;
     node.textContent = msg;
-    node.className = ok === true ? 'mu ok' : (ok === false ? 'err' : 'mu');
+    node.className = 'status-line' + (ok === true ? ' ok' : (ok === false ? ' err' : ''));
+    if (msg && ok !== undefined) UI.toast(msg, ok === true ? 'ok' : 'err');
+  }
+  function badges(enrolled) {
+    const bf = $('badgeFace'), bp = $('badgeFp'), dot = $('bioDot');
+    if (bf) { bf.textContent = enrolled.face ? 'Enrôlé' : 'À enrôler'; bf.className = 'pill ' + (enrolled.face ? '' : 'muted'); }
+    if (bp) { bp.textContent = enrolled.fingerprint ? 'Enrôlé' : 'À enrôler'; bp.className = 'pill ' + (enrolled.fingerprint ? '' : 'muted'); }
+    if (dot) dot.hidden = !enrolled.face && !enrolled.fingerprint;
+    const kb = $('kBio'); if (kb) kb.textContent = `${Number(enrolled.face) + Number(enrolled.fingerprint)}/2`;
   }
 
   async function send(url, fd, method) {
@@ -32,9 +41,9 @@
     if (!st) return;
     try {
       const d = await send('/api/biometrics', null, 'GET');
-      const face = d.enrolled.face ? 'enrôlé' : 'à enrôler';
-      const fp = d.enrolled.fingerprint ? 'enrôlé' : 'à enrôler';
-      status(st, `Visage : ${face} · Empreinte : ${fp}`, true);
+      badges(d.enrolled || {});
+      const n = Number(d.enrolled?.face) + Number(d.enrolled?.fingerprint);
+      status(st, n ? `${n} gabarit${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}` : '', true);
     } catch (e) { status(st, e.message, false); }
   }
 
@@ -69,6 +78,7 @@
   document.querySelectorAll('[data-bio-del]').forEach(btn => {
     btn.onclick = async () => {
       const kind = btn.dataset.bioDel;
+      if (!await UI.confirm(`Supprimer le gabarit ${label(kind).toLowerCase()} ?`, 'Supprimer')) return;
       try {
         await send('/api/biometrics/' + kind, null, 'DELETE');
         status($('bioStatus'), `${label(kind)} supprimé.`, true);

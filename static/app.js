@@ -1,8 +1,9 @@
 const csrfMeta = document.querySelector('meta[name=csrf]');
 const csrf = csrfMeta ? csrfMeta.content : '';
+const UI = window.HLX || {toast:()=>{}, confirm:(m)=>Promise.resolve(confirm(m)), prompt:(m,v)=>Promise.resolve(prompt(m,v))};
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
-const statusBox = (node, msg, kind='mu') => { if (!node) return; node.className = kind; node.textContent = msg; };
+const statusBox = (node, msg, kind='mu') => { if (!node) return; node.className = (node.id === 'bioStatus' ? 'mu ' : '') + kind; node.textContent = msg; };
 const fmtP = p => typeof p === 'number' ? (p < 0.001 ? '< 0,001' : p.toFixed(3).replace('.', ',')) : '—';
 const downloadBlob = (blob, name) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -36,7 +37,12 @@ async function api(url, opts = {}) {
 }
 const post = (u, b) => api(u, {method:'POST', body: JSON.stringify(b)});
 document.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => {
-  try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), 'Scénario chargé.', 'mu ok'); $('#ta').focus(); }
+  try {
+    const d = await post('/api/scenario', {kind: b.dataset.sc});
+    $('#ta').value = d.a; $('#tb').value = d.b;
+    $('#ta').dispatchEvent(new Event('input')); $('#tb').dispatchEvent(new Event('input'));
+    statusBox($('#importStatus'), 'Scénario chargé.', 'mu ok'); $('#ta').focus();
+  }
   catch(e){ statusBox($('#importStatus'), e.message, 'err'); }
 });
 let histPage = 1;
@@ -49,23 +55,34 @@ function renderAnalysis(d, opts={}) {
   const shareBtn = $('#shareReport');
   if (shareBtn) { shareBtn.hidden = !d.id; shareBtn.dataset.id = d.id || ''; }
   const title = opts.fromHistory ? `Analyse #${d.id} — ${d.date || ''}` : null;
-  if (title) o.appendChild(el('p','mu', title));
-  const v = el('div', 'verdict'); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
+  if (title) o.appendChild(el('p','mu small', title));
+  const vClass = /exclusion|différent/i.test(d.verdict) ? 'verdict bad' : (/mosaï|partiel|faible/i.test(d.verdict) ? 'verdict warn' : 'verdict');
+  const v = el('div', vClass); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
   const c = d.counts || {};
   const kp = el('div','kpis');
-  const addKpi = (val, label) => { const k=el('div','kpi',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
-  addKpi(`${c.identical ?? 0}/13`, 'Loci identiques');
-  addKpi(String(d.log10_lr ?? '—'), 'log10 LR cumulé');
-  addKpi(fmtP(d.p_value), 'p-valeur (simulation)');
-  addKpi(String(d.anomaly ?? '—'), 'Indice d’anomalie /100');
+  const addKpi = (val, label) => { const k=el('div','kpi-mini',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
+  addKpi(`${c.identical ?? 0}/13`, 'Identiques');
+  addKpi(String(d.log10_lr ?? '—'), 'log10 LR');
+  addKpi(fmtP(d.p_value), 'p-valeur');
+  addKpi(String(d.anomaly ?? '—'), 'Anomalie /100');
   o.appendChild(kp);
-  if (d.ml) o.appendChild(el('p','', `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+  if (d.rows && d.rows.length) {
+    const strip = el('div','locus-strip');
+    d.rows.forEach(w => {
+      const cell = el('div','locus-cell' + (w.status === 'identical' ? ' same' : /discord|diff/i.test(w.status||'') ? ' diff' : ' warn'));
+      cell.appendChild(el('small','',w.locus));
+      cell.appendChild(el('b','', w.a ? w.a.join('/') : '—'));
+      strip.appendChild(cell);
+    });
+    o.appendChild(strip);
+  }
+  if (d.ml) o.appendChild(el('p','small mu', `Forêt aléatoire : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
   if (d.ml_models) {
-    if (d.ml_models.decision_tree) o.appendChild(el('p','', `IA (arbre de décision) : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
-    if (d.ml_models.linear_regression) o.appendChild(el('p','', `Régression linéaire (score d'anomalie prédit) : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
+    if (d.ml_models.decision_tree) o.appendChild(el('p','small mu', `Arbre de décision : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+    if (d.ml_models.linear_regression) o.appendChild(el('p','small mu', `Anomalie prédite : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
   }
   const ha = d.hash_a || '—', hb = d.hash_b || '—';
-  o.appendChild(el('p', '', `Empreintes SHA-256 : A ${ha} · B ${hb}`));
+  o.appendChild(el('p', 'hash-line', `SHA-256 · A ${ha} · B ${hb}`));
   const t = $('#tbl'); t.textContent = '';
   if (d.rows && d.rows.length) {
     const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
@@ -82,7 +99,7 @@ async function openAnalysis(id) {
   } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
 }
 
-async function history(page) {
+async function loadHistory(page) {
   const h = $('#hist'); if(!h) return;
   if (typeof page === 'number') histPage = page;
   h.textContent = 'Chargement…';
@@ -110,10 +127,10 @@ async function history(page) {
       const pdf = el('a', '', 'PDF'); pdf.href = '/api/report/' + a.id; pdf.title = 'Télécharger le rapport PDF';
       const del = el('button','btn s danger-mini','Supprimer'); del.type='button';
       del.onclick = async () => {
-        if (!confirm(`Supprimer l’analyse #${a.id} ?`)) return;
+        if (!await UI.confirm(`Supprimer l’analyse #${a.id} ?`, 'Supprimer')) return;
         setBusy(del,true,'…');
-        try { await api('/api/analysis/'+a.id,{method:'DELETE'}); statusBox($('#exportStatus'),'Analyse supprimée.','mu ok'); history(histPage); }
-        catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
+        try { await api('/api/analysis/'+a.id,{method:'DELETE'}); statusBox($('#exportStatus'),'Analyse supprimée.','mu ok'); UI.toast('Analyse supprimée.','ok'); loadHistory(histPage); refreshHome(); }
+        catch(e){ statusBox($('#exportStatus'), e.message, 'err'); UI.toast(e.message,'err'); }
         finally { setBusy(del,false); }
       };
       actions.appendChild(pdf); actions.appendChild(del); line.appendChild(actions);
@@ -123,8 +140,8 @@ async function history(page) {
     if (pager) {
       pager.textContent = '';
       pager.appendChild(el('span','mu', `Page ${data.page || 1} / ${data.pages || 1} · ${data.total || 0} analyse(s)`));
-      const prev = el('button','btn s','Précédent'); prev.type='button'; prev.disabled = (data.page||1) <= 1; prev.onclick = () => history((data.page||1)-1);
-      const next = el('button','btn s','Suivant'); next.type='button'; next.disabled = (data.page||1) >= (data.pages||1); next.onclick = () => history((data.page||1)+1);
+      const prev = el('button','btn s','Précédent'); prev.type='button'; prev.disabled = (data.page||1) <= 1; prev.onclick = () => loadHistory((data.page||1)-1);
+      const next = el('button','btn s','Suivant'); next.type='button'; next.disabled = (data.page||1) >= (data.pages||1); next.onclick = () => loadHistory((data.page||1)+1);
       pager.appendChild(prev); pager.appendChild(next);
     }
   } catch(e){ h.textContent = ''; h.appendChild(el('p','err', e.message)); }
@@ -137,6 +154,7 @@ async function importFile(file, target) {
     const fd = new FormData(); fd.append('file', file);
     const d = await api('/api/import', {method: 'POST', body: fd});
     $(target).value = d.text;
+    $(target).dispatchEvent(new Event('input'));
     statusBox(st, `${d.loci} loci importés (${target === '#ta' ? 'A' : 'B'}).`, 'mu ok');
   } catch(e){ statusBox(st, e.message, 'err'); }
   finally { const inp = target === '#ta' ? $('#fileA') : $('#fileB'); if(inp) inp.value = ''; }
@@ -165,6 +183,7 @@ async function readQr(file, target) {
     const d = await api('/api/vision/qr-read', { method: 'POST', body: fd });
     if (!d.ok) { statusBox(st, (d.errors || ['QR invalide.']).join(' · '), 'err'); return; }
     $(target).value = d.text;
+    $(target).dispatchEvent(new Event('input'));
     statusBox(st, `${d.loci} loci lus dans l’échantillon ${target === '#ta' ? 'A' : 'B'}.`, 'mu ok');
   } catch (e) { statusBox(st, e.message, 'err'); }
 }
@@ -248,8 +267,10 @@ if (goBtn) goBtn.onclick = async () => {
   try {
     const d = await post('/api/analyze', {a: $('#ta').value, b: $('#tb').value});
     renderAnalysis(d);
+    statusBox($('#anStatus'), '', 'status-line');
+    UI.toast('Analyse enregistrée.', 'ok');
     $('#res').scrollIntoView({behavior:'smooth', block:'start'});
-    histPage = 1; history(1);
+    histPage = 1; loadHistory(1); refreshHome();
   } catch(e) {
     const errs = (e.data && e.data.errors) ? e.data.errors : [e.message || 'Erreur.'];
     errs.forEach(msg => eb.appendChild(el('div', 'err', msg)));
@@ -290,15 +311,15 @@ if (shareReport) shareReport.onclick = async () => {
   setBusy(shareReport, true, 'Création du lien…');
   try {
     const d = await post('/api/report/' + id + '/share', {});
-    if (navigator.clipboard && d.url) { try { await navigator.clipboard.writeText(d.url); } catch {} }
-    prompt('Lien de partage (valable 7 jours) — copié si possible :', d.url);
-    statusBox($('#exportStatus'), 'Lien de partage créé (valable 7 jours).', 'mu ok');
+    if (navigator.clipboard && d.url) { try { await navigator.clipboard.writeText(d.url); UI.toast('Lien copié.','ok'); } catch {} }
+    await UI.prompt('Lien actif 7 jours', d.url);
+    statusBox($('#exportStatus'), 'Lien de partage créé.', 'mu ok');
   } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
   finally { setBusy(shareReport, false); }
 };
 
 const tm = document.getElementById('trainMl'); if (tm) tm.onclick = async () => {
-  if (!confirm('Ré-entraîner les modèles maintenant ? Cela peut prendre un moment.')) return;
+  if (!await UI.confirm('Ré-entraîner les modèles maintenant ?')) return;
   setBusy(tm, true, 'Entraînement…');
   statusBox($('#metricsStatus'), 'Entraînement des modèles lancé…', 'mu');
   try {
@@ -318,7 +339,7 @@ const tm = document.getElementById('trainMl'); if (tm) tm.onclick = async () => 
 };
 const af = document.getElementById('applyFreq'); if (af) af.onclick = async () => {
   const sel = $('#freqSet'); if(!sel) return;
-  if (!confirm(`Appliquer le jeu de fréquences « ${sel.value} » ?`)) return;
+  if (!await UI.confirm(`Appliquer « ${sel.value} » ?`)) return;
   setBusy(af, true, 'Application…');
   try {
     const d = await post('/api/freq-sets', {name: sel.value});
@@ -331,9 +352,9 @@ const af = document.getElementById('applyFreq'); if (af) af.onclick = async () =
 const histFilter = $('#histFilter');
 const histSearch = $('#histSearch');
 const histRefresh = $('#histRefresh');
-if (histFilter) histFilter.onchange = () => history(1);
-if (histRefresh) histRefresh.onclick = () => history(1);
-if (histSearch) histSearch.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); history(1); } };
+if (histFilter) histFilter.onchange = () => loadHistory(1);
+if (histRefresh) histRefresh.onclick = () => loadHistory(1);
+if (histSearch) histSearch.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); loadHistory(1); } };
 
 async function compareSelected() {
   const ids = [...document.querySelectorAll('.cmp-check:checked')].map(x=>x.value);
@@ -359,8 +380,81 @@ async function compareSelected() {
 }
 const compareBtn = $('#compareBtn');
 if (compareBtn) compareBtn.onclick = compareSelected;
-if ($('#hist')) history(1);
+if ($('#hist')) loadHistory(1);
 if ($('#metrics')) loadMetrics();
 if ($('#freqSet')) loadFreqSets();
 if ($('#charts')) loadCharts();
+
+/* ==== Accueil : indicateurs et analyses récentes ==== */
+async function refreshHome() {
+  const total = $('#kTotal'), match = $('#kMatch'), bio = $('#kBio'), recent = $('#homeRecent');
+  if (!total && !recent) return;
+  try {
+    const [h, c, b] = await Promise.all([
+      api('/api/history?page=1&per_page=5'),
+      $('#kMatch') ? api('/api/history?verdict=concordant&page=1&per_page=5') : Promise.resolve(null),
+      $('#kBio') ? api('/api/biometrics') : Promise.resolve(null)
+    ]);
+    if (total) total.textContent = h.total ?? 0;
+    if (match && c) match.textContent = c.total ?? 0;
+    if (bio && bio.enrolled) {
+      const n = Number(bio.enrolled.face) + Number(bio.enrolled.fingerprint);
+      if (bio) bio.textContent = `${n}/2`;
+      const dot = $('#bioDot'); if (dot) dot.hidden = n === 0;
+      const bf = $('#badgeFace'), bp = $('#badgeFp');
+      if (bf) { bf.textContent = bio.enrolled.face ? 'Enrôlé' : 'À enrôler'; bf.className = 'pill ' + (bio.enrolled.face ? '' : 'muted'); }
+      if (bp) { bp.textContent = bio.enrolled.fingerprint ? 'Enrôlé' : 'À enrôler'; bp.className = 'pill ' + (bio.enrolled.fingerprint ? '' : 'muted'); }
+    }
+    if (recent) {
+      recent.textContent = '';
+      const items = (h.items || []).slice(0, 5);
+      if (!items.length) { recent.appendChild(el('p','empty small','Aucune analyse')); return; }
+      items.forEach(a => {
+        const row = el('div','recent-row');
+        row.appendChild(el('span','pill ' + (/exclusion|différent/i.test(a.verdict) ? 'bad' : /mosaï|partiel/i.test(a.verdict) ? 'warn' : ''), `${a.identical ?? a.iscore ?? '—'}/13`));
+        row.appendChild(el('span','', (a.verdict || '').split(':')[0]));
+        row.appendChild(el('span','date', a.date || ''));
+        row.onclick = () => { if (UI && UI.view) UI.view('analyse'); openAnalysis(a.id); };
+        recent.appendChild(row);
+      });
+    }
+  } catch (e) { if (recent) recent.textContent = ''; }
+}
+if ($('#kTotal')) refreshHome();
+
+/* Compteurs loci & actions rapides de l’atelier */
+function updateLoci(sel, meta) {
+  const node = $(sel), out = $(meta); if (!node || !out) return;
+  const lines = node.value.split(/\r?\n/).filter(l => l.trim() && !/^locus/i.test(l.trim()));
+  out.textContent = `${lines.length} locus`;
+}
+['#ta', '#tb'].forEach((s, i) => {
+  const n = $(s); if (!n) return;
+  n.addEventListener('input', () => updateLoci(s, i ? '#metaB' : '#metaA'));
+  updateLoci(s, i ? '#metaB' : '#metaA');
+});
+document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => {
+  const n = $(b.dataset.clear); if (!n) return;
+  n.value = ''; n.dispatchEvent(new Event('input'));
+  n.focus();
+});
+document.querySelectorAll('.pane[data-pane]').forEach(p => {
+  const target = $(p.dataset.pane); if (!target) return;
+  ['dragenter','dragover'].forEach(ev => p.addEventListener(ev, e => { e.preventDefault(); p.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(ev => p.addEventListener(ev, e => { e.preventDefault(); p.classList.remove('drag'); }));
+  p.addEventListener('drop', e => {
+    const f = e.dataTransfer?.files?.[0]; if (!f) return;
+    const inp = p.dataset.pane === '#ta' ? $('#fileA') : $('#fileB');
+    if (!inp) return;
+    const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change'));
+  });
+});
+
+/* Rafraîchissement à l’ouverture d’une vue */
+window.addEventListener('hlx:view', e => {
+  if (e.detail === 'history' && $('#hist')) loadHistory(1);
+  if (e.detail === 'ia' && $('#metrics')) { loadMetrics(); loadCharts(); }
+  if (e.detail === 'home') refreshHome();
+});
+
 

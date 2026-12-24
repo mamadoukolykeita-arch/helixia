@@ -1,5 +1,5 @@
 """Helixia : application Flask sécurisée. Lancer : flask --app app init-db && flask --app app run"""
-import os, re, json, hashlib, random, secrets, smtplib, io, click, threading
+import os, re, json, hashlib, random, secrets, smtplib, io, click, threading, urllib.request, urllib.error
 from datetime import datetime, timedelta, UTC
 from urllib.parse import urlsplit
 from sqlalchemy.exc import IntegrityError
@@ -347,8 +347,35 @@ def form_int(name, lo, hi):
         raise ValueError(f"Âge invalide ({lo}–{hi}).")
     return v
 
+def _mail_api(to, subject, body):
+    """Relais HTTPS (Render bloque parfois le SMTP sortant) : Resend ou Brevo."""
+    url = os.getenv("MAIL_API_URL", "").strip()
+    key = os.getenv("MAIL_API_KEY", "").strip()
+    if not url or not key:
+        return False
+    sender = os.getenv("SMTP_FROM") or os.getenv("MAIL_FROM") or ""
+    provider = os.getenv("MAIL_API_PROVIDER", "").strip().lower()
+    if not provider:
+        provider = "brevo" if "brevo" in url else "resend"
+    if provider == "brevo":
+        payload = {"sender": {"email": sender} if sender else {}, "to": [{"email": to}],
+                   "subject": subject, "textContent": body}
+    else:  # Resend / API compatible
+        payload = {"from": sender, "to": [to], "subject": subject, "text": body}
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                                 method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return 200 <= r.status < 300
+    except Exception as e:
+        app.logger.warning("Relais mail HTTPS indisponible : %s", e)
+        return False
+
 def send_mail(to, subject, body):
-    """Envoi SMTP optionnel. Sans configuration, renvoie False (lien affiché à l'écran en mode démo)."""
+    """Envoi par relais HTTPS ou SMTP. Sans configuration, renvoie False."""
+    if os.getenv("MAIL_API_URL") and _mail_api(to, subject, body):
+        return True
     host = os.getenv("SMTP_HOST")
     if not host:
         return False

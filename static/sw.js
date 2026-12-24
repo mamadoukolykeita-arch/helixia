@@ -1,7 +1,8 @@
-const CACHE = 'helixia-v13';
+const CACHE = 'helixia-v15';
 const ASSETS = [
   '/offline.html',
   '/static/style.css',
+  '/static/ui.js',
   '/static/app.js',
   '/static/biometrics.js',
   '/static/pwa.js',
@@ -33,9 +34,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
 
-  // Navigations : ne JAMAIS renvoyer de réponse redirigée depuis le Service Worker
-  // (erreur iOS Safari "Response served by service worker has redirections").
-  // En ligne, on laisse le navigateur suivre les redirections lui-même.
+  // Navigations : laisser le navigateur suivre les redirections lui-même.
   if (e.request.mode === 'navigate') {
     if (self.navigator && self.navigator.onLine === false) {
       e.respondWith(caches.match('/offline.html'));
@@ -52,12 +51,29 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  const networkFirst = url.pathname.startsWith('/admin') ||
-    url.pathname.startsWith('/login') || url.pathname.startsWith('/register') ||
-    url.pathname.startsWith('/logout') || url.pathname.startsWith('/share/');
-
-  if (networkFirst) {
+  // Pages sensibles : toujours réseau.
+  if (url.pathname.startsWith('/admin') ||
+      url.pathname.startsWith('/login') || url.pathname.startsWith('/register') ||
+      url.pathname.startsWith('/logout') || url.pathname.startsWith('/share/')) {
     e.respondWith(fetch(e.request).catch(() => Response.error()));
+    return;
+  }
+
+  // Assets : réseau d'abord (déploiements immédiats), cache en secours hors ligne.
+  if (url.pathname.startsWith('/static/') || url.pathname === '/manifest.webmanifest') {
+    e.respondWith((async () => {
+      try {
+        const resp = await fetch(e.request);
+        if (resp && resp.ok && !resp.redirected && resp.type === 'basic') {
+          const copy = resp.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+        }
+        return resp;
+      } catch {
+        const cached = await caches.match(e.request);
+        return cached || Response.error();
+      }
+    })());
     return;
   }
 

@@ -1,18 +1,11 @@
 {% extends "base.html" %}
-{% block nav %}<nav><span class="mu">{{ user.first_name }} {{ user.last_name }}</span><a href="{{ url_for('home') }}">Tableau de bord</a></nav>{% endblock %}
+{% block nav %}<nav><a href="{{ url_for('home') }}">Accueil</a><a href="{{ url_for('account') }}">Mon compte</a></nav>{% endblock %}
 {% block body %}
-<div class="card dash-hero">
-  <div class="hero-copy">
-    <p class="eyebrow">Espace personnel</p>
-    <h2 class="hero-title" style="font-size:30px;margin-bottom:0">{{ user.first_name }} <span>{{ user.last_name }}</span></h2>
-  </div>
-  <img src="{{ url_for('static', filename='hero-dna.svg') }}" alt="Illustration ADN" class="hero-img">
-</div>
-
-<form method="post" class="card gate" style="max-width:none;margin:0">
-  <h2>Mes informations</h2>
+<div class="narrow">
+<form method="post" class="card">
+  <h2>{{ user.first_name }} {{ user.last_name }}</h2>
+  <p class="mu small">{{ user.code }}</p>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <p class="mu">Identifiant : <b>{{ user.code }}</b></p>
   <div class="g2">
     <label>Nom<input name="last_name" type="text" required maxlength="80" value="{{ user.last_name or '' }}" autocomplete="family-name"></label>
     <label>Prénom<input name="first_name" type="text" required maxlength="80" value="{{ user.first_name or '' }}" autocomplete="given-name"></label>
@@ -31,34 +24,34 @@
   </div>
   <div class="g2">
     <label>Téléphone<input name="phone" type="tel" inputmode="tel" required maxlength="30" value="{{ user.phone or '' }}" autocomplete="tel"></label>
-    <label>E-mail <span class="mu small">(facultatif)</span><input name="email" type="email" maxlength="190" value="{{ user.email if not user.email.endswith('@helixia.local') else '' }}" autocomplete="email"></label>
+    <label>E-mail<input name="email" type="email" maxlength="190" value="{{ user.email if not user.email.endswith('@helixia.local') else '' }}" autocomplete="email"></label>
   </div>
   <div class="g2">
     <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
-    <label>Nouveau mot de passe <span class="mu small">(facultatif)</span><input name="new_password" type="password" minlength="12" autocomplete="new-password"></label>
+    <label>Nouveau mot de passe<input name="new_password" type="password" minlength="12" autocomplete="new-password"></label>
   </div>
-  <label>Confirmer le nouveau mot de passe<input name="confirm_password" type="password" minlength="12" autocomplete="new-password"></label>
+  <label>Confirmer<input name="confirm_password" type="password" minlength="12" autocomplete="new-password"></label>
   <button class="btn">Enregistrer</button>
 </form>
 
-<div class="g2" style="margin-top:14px">
-  <form method="post" action="{{ url_for('delete_my_analyses') }}" class="card gate danger-zone" data-confirm="Supprimer tout ton historique ? Cette action est irréversible.">
-    <h2>Supprimer mon historique</h2>
+<div class="g2">
+  <form method="post" action="{{ url_for('delete_my_analyses') }}" class="card danger-zone" data-confirm="Supprimer tout l’historique ?">
+    <h2>Effacer l’historique</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
-    <button class="btn s danger">Supprimer mon historique</button>
+    <label>Mot de passe<input name="current_password" type="password" required autocomplete="current-password"></label>
+    <button class="btn s danger">Supprimer</button>
   </form>
-  <form method="post" action="{{ url_for('delete_my_account') }}" class="card gate danger-zone" data-confirm="Supprimer définitivement ton compte et toutes tes analyses ? Cette action est irréversible.">
-    <h2>Supprimer mon compte</h2>
+  <form method="post" action="{{ url_for('delete_my_account') }}" class="card danger-zone" data-confirm="Supprimer définitivement le compte ?">
+    <h2>Supprimer le compte</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
-    <button class="btn s danger">Supprimer mon compte</button>
+    <label>Mot de passe<input name="current_password" type="password" required autocomplete="current-password"></label>
+    <button class="btn s danger">Supprimer</button>
   </form>
 </div>
-<p class="mu switch"><a href="{{ url_for('home') }}">← Retour au tableau de bord</a></p>
+</div>
 <script nonce="{{ csp_nonce() }}">
 document.querySelectorAll('form[data-confirm]').forEach(f => {
-  f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+  f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
 });
 </script>
 {% endblock %}

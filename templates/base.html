@@ -1,23 +1,26 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Helixia</title>
-<meta name="theme-color" content="#0ea5a4">
+<meta name="theme-color" content="#0d9488">
 <meta name="description" content="Helixia — vérification pédagogique de concordance génétique STR.">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Helixia">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body>
 <a class="skip" href="#content">Aller au contenu</a>
 <div class="bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><span class="grid"></span></div>
 <header><div class="hd">
-  <div class="brand"><div class="mark" aria-hidden="true"><span>⌬</span></div><div><h1>Helixia</h1><p>Vérification de concordance génétique · laboratoire pédagogique</p></div></div>
+  <a class="brand" href="{{ url_for('home') }}"><div class="mark" aria-hidden="true"><span>⌬</span></div><h1>Helixia</h1></a>
   {% block nav %}{% endblock %}
 </div></header>
-<main id="content" tabindex="-1">{% with m = get_flashed_messages(with_categories=true) %}{% for cat, x in m %}<div class="card flash {{ cat }}" role="status" aria-live="polite">{{ x }}</div>{% endfor %}{% endwith %}
+<main id="content" tabindex="-1">{% with m = get_flashed_messages(with_categories=true) %}{% for cat, x in m %}<div class="card flash {{ cat }}" role="status">{{ x }}</div>{% endfor %}{% endwith %}
 {% block body %}{% endblock %}</main>
-<footer class="site-footer"><span>Helixia · pédagogique · données synthétiques ou autorisées</span><span><a href="{{ url_for('privacy') }}">Confidentialité</a></span></footer>
-<button id="installBtn" class="btn install" hidden>Installer l’application</button>
+<footer class="site-footer"><span>Helixia</span><span><a href="{{ url_for('privacy') }}">Confidentialité</a></span></footer>
+<button id="installBtn" class="btn install" hidden>Installer</button>
+<div id="toastStack" class="toast-stack" aria-live="polite"></div>
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='ui.js') }}"></script>
 <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='pwa.js') }}"></script>
 </body></html>
