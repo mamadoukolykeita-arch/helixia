@@ -23,7 +23,7 @@
     $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
     $$('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === name));
     const crumb = $('#crumb'); if (crumb) crumb.textContent = titles[name];
-    if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+    if (location.hash !== '#' + name && window.history && window.history.replaceState) window.history.replaceState(null, '', '#' + name);
     window.dispatchEvent(new CustomEvent('hlx:view', {detail: name}));
   }
   $$('[data-view]').forEach(b => b.addEventListener('click', () => view(b.dataset.view)));

@@ -18,7 +18,7 @@
   <div class="tb-actions">
     <button class="icon-btn" id="paletteBtn" type="button" title="Recherche rapide" aria-label="Recherche rapide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     <button class="icon-btn" id="themeBtn" type="button" title="Thème" aria-label="Changer de thème"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
-    <div class="user-chip"><span class="avatar" aria-hidden="true">{{ (user.first_name or 'H')[0]|upper }}{{ (user.last_name or '')[0]|upper }}</span><span><b>{{ user.first_name }} {{ user.last_name }}</b><small>{{ user.code }}</small></span></div>
+    <div class="user-chip"><span class="avatar" aria-hidden="true">{{ (user.first_name or 'H')[0]|upper }}{{ (user.last_name or '')[0]|upper }}</span><span><b>{{ user.first_name or user.code }}{% if user.last_name %} {{ user.last_name }}{% endif %}</b><small>{{ user.code }}</small></span></div>
     <a class="icon-btn" href="{{ url_for('account') }}" title="Mon compte" aria-label="Mon compte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
     <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="icon-btn" type="submit" title="Déconnexion" aria-label="Déconnexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg></button></form>
   </div>
@@ -48,7 +48,7 @@
 
   <!-- ACCUEIL -->
   <section class="view" id="view-home">
-    <div class="view-head"><div><h2>{{ user.first_name }}</h2><div class="sub">{{ user.city or user.code }} · {{ user.code }}</div></div></div>
+    <div class="view-head"><div><h2>{{ user.first_name or user.code }}</h2><div class="sub">{% if user.city %}{{ user.city }} · {% endif %}{{ user.code }}</div></div></div>
     <div class="kpi-grid">
       <div class="kpi"><div class="k-ico">◈</div><b id="kTotal">—</b><span>Analyses</span></div>
       <div class="kpi"><div class="k-ico">✓</div><b id="kMatch">—</b><span>Concordances</span></div>
