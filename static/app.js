@@ -2,6 +2,7 @@ const csrfMeta = document.querySelector('meta[name=csrf]');
 const csrf = csrfMeta ? csrfMeta.content : '';
 const UI = window.HLX || {toast:()=>{}, confirm:(m)=>Promise.resolve(confirm(m)), prompt:(m,v)=>Promise.resolve(prompt(m,v))};
 const $ = s => document.querySelector(s);
+const copyText = async (txt) => { try { await navigator.clipboard.writeText(txt); UI.toast('Copié.', 'ok'); } catch { UI.toast('Copie impossible.', 'err'); } };
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const statusBox = (node, msg, kind='mu') => { if (!node) return; node.className = (node.id === 'bioStatus' ? 'mu ' : '') + kind; node.textContent = msg; };
 const fmtP = p => typeof p === 'number' ? (p < 0.001 ? '< 0,001' : p.toFixed(3).replace('.', ',')) : '—';
@@ -456,5 +457,8 @@ window.addEventListener('hlx:view', e => {
   if (e.detail === 'ia' && $('#metrics')) { loadMetrics(); loadCharts(); }
   if (e.detail === 'home') refreshHome();
 });
+
+const copyCode = $('#copyCode');
+if (copyCode) copyCode.onclick = () => copyText(copyCode.dataset.code || document.querySelector('.sidebar-foot .code')?.textContent.trim() || '');
 
 

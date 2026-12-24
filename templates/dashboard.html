@@ -38,6 +38,7 @@
     {% endif %}
     <div class="sidebar-foot">
       <div class="code">{{ user.code }}</div>
+      <button class="btn s" id="copyCode" type="button" data-code="{{ user.code }}" style="width:100%">Copier l’identifiant</button>
       <div class="links"><a href="{{ url_for('account') }}">Mon compte</a>{% if user.role=='admin' %}<a href="{{ url_for('admin_users') }}">Utilisateurs</a>{% endif %}</div>
       <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn s" style="width:100%">Déconnexion</button></form>
     </div>
@@ -48,7 +49,7 @@
 
   <!-- ACCUEIL -->
   <section class="view" id="view-home">
-    <div class="view-head"><div><h2>{{ user.first_name or user.code }}</h2><div class="sub">{% if user.city %}{{ user.city }} · {% endif %}{{ user.code }}</div></div></div>
+    <div class="view-head"><div><h2>{{ (user.first_name or user.code)|trim }}</h2><div class="sub">{{ [user.city, user.country, user.code]|select|join(' · ') }}</div></div></div>
     <div class="kpi-grid">
       <div class="kpi"><div class="k-ico">◈</div><b id="kTotal">—</b><span>Analyses</span></div>
       <div class="kpi"><div class="k-ico">✓</div><b id="kMatch">—</b><span>Concordances</span></div>
