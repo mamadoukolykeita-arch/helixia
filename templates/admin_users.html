@@ -4,25 +4,26 @@
 <div class="card"><h2>Administration des utilisateurs</h2>
 <p class="mu">Gestion des comptes (rôle, activation, réinitialisation du mot de passe). Actions journalisées.</p>
 <div class="scroll"><table>
-<tr><th>ID</th><th>E-mail</th><th>Rôle</th><th>Actif</th><th>Créé</th><th>Actions</th></tr>
+<tr><th>Identifiant</th><th>Nom / Prénom</th><th>Téléphone</th><th>Ville / Quartier</th><th>Rôle</th><th>Actif</th><th>Actions</th></tr>
 {% for u in users %}
 <tr>
-  <td>{{ u.id }}</td>
-  <td>{{ u.email }}</td>
+  <td>{{ u.code }}</td>
+  <td>{{ u.first_name or '' }} {{ u.last_name or '' }}</td>
+  <td>{{ u.phone or '—' }}</td>
+  <td>{{ (u.city or '—') ~ (' / ' ~ u.quarter if u.quarter else '') }}</td>
   <td>{{ u.role }}</td>
   <td>{{ 'oui' if u.is_active else 'non' }}</td>
-  <td>{{ u.created_at.strftime('%d/%m/%Y %H:%M') if u.created_at else '—' }}</td>
   <td>
-    <form method="post" action="{{ url_for('admin_user_role', uid=u.id) }}" style="display:inline" data-confirm="Changer le rôle de {{ u.email }} ?">
+    <form method="post" action="{{ url_for('admin_user_role', uid=u.id) }}" style="display:inline" data-confirm="Changer le rôle de {{ u.first_name }} {{ u.last_name }} ?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <select name="role"><option value="analyste" {{ 'selected' if u.role=='analyste' else '' }}>analyste</option><option value="admin" {{ 'selected' if u.role=='admin' else '' }}>admin</option></select>
       <button class="btn s" type="submit">Rôle</button>
     </form>
-    <form method="post" action="{{ url_for('admin_user_toggle', uid=u.id) }}" style="display:inline" data-confirm="{{ 'Désactiver' if u.is_active else 'Activer' }} le compte {{ u.email }} ?">
+    <form method="post" action="{{ url_for('admin_user_toggle', uid=u.id) }}" style="display:inline" data-confirm="{{ 'Désactiver' if u.is_active else 'Activer' }} le compte {{ u.first_name }} {{ u.last_name }} ?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn s" type="submit">{{ 'Désactiver' if u.is_active else 'Activer' }}</button>
     </form>
-    <form method="post" action="{{ url_for('admin_user_reset_password', uid=u.id) }}" style="display:inline" data-confirm="Réinitialiser le mot de passe de {{ u.email }} ?">
+    <form method="post" action="{{ url_for('admin_user_reset_password', uid=u.id) }}" style="display:inline" data-confirm="Réinitialiser le mot de passe de {{ u.first_name }} {{ u.last_name }} ?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input name="password" type="password" placeholder="Nouveau mot de passe" minlength="12" required>
       <button class="btn s" type="submit">Réinitialiser</button>

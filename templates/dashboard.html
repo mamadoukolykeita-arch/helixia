@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block nav %}<nav><span class="mu">{{ user.email }}</span><a href="{{ url_for('account') }}">Mon compte</a>{% if user.role=='admin' %}<a href="{{ url_for('admin_users') }}">Utilisateurs</a><a href="{{ url_for('admin_audit') }}">Audit</a>{% endif %}
+{% block nav %}<nav><span class="mu">{{ user.first_name }} {{ user.last_name }}</span><a href="{{ url_for('account') }}">Mon compte</a>{% if user.role=='admin' %}<a href="{{ url_for('admin_users') }}">Utilisateurs</a><a href="{{ url_for('admin_audit') }}">Audit</a>{% endif %}
 <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn s">Déconnexion</button></form></nav>{% endblock %}
 {% block body %}
 <div class="card dash-hero">
@@ -12,8 +12,9 @@
 
 <div class="card">
   <h2>Analyse STR</h2>
-  <div class="row" style="margin-top:-2px"><button class="btn s" id="downloadTemplate" type="button">Modèle CSV</button></div>
+  <div class="row" style="margin-top:-2px"><button class="btn s" id="downloadTemplate" type="button">Modèle CSV</button><button class="btn s" id="qrMakeA" type="button">QR A</button><button class="btn s" id="qrMakeB" type="button">QR B</button></div>
   <div class="row files"><label class="file">Importer A<input type="file" id="fileA" accept=".csv,.tsv,.txt,.xlsx"></label><label class="file">Importer B<input type="file" id="fileB" accept=".csv,.tsv,.txt,.xlsx"></label></div>
+  <div class="row files"><label class="file">Scanner QR → A<input type="file" id="qrA" accept="image/*"></label><label class="file">Scanner QR → B<input type="file" id="qrB" accept="image/*"></label></div>
   <p class="mu" id="importStatus" role="status" aria-live="polite"></p>
   <div class="row"><button class="btn s" data-sc="same">Même personne</button><button class="btn s" data-sc="mosaic">Mosaïcisme</button><button class="btn s" data-sc="diff">Différentes</button><button class="btn s" data-sc="poor">Faible qualité</button></div>
   <div class="g2"><div><label for="ta">Échantillon A</label><textarea id="ta" maxlength="20000"></textarea></div><div><label for="tb">Échantillon B</label><textarea id="tb" maxlength="20000"></textarea></div></div>
@@ -22,8 +23,25 @@
 </div>
 
 <div class="card" id="res" hidden aria-live="polite">
-  <div class="row" style="justify-content:space-between"><h2>Résultat</h2><div class="row"><button class="btn s" id="shareReport" type="button" hidden>Partager</button><a class="btn s" id="dlPdf" href="#" hidden>PDF</a></div></div>
+  <div class="row" style="justify-content:space-between"><h2>Résultat</h2><div class="row"><button class="btn s" id="shareReport" type="button" hidden>Partager</button><a class="btn s" id="dlCard" href="#" hidden>Carte PNG</a><a class="btn s" id="dlPdf" href="#" hidden>PDF</a></div></div>
   <div id="out"></div><div class="scroll"><table id="tbl"></table></div>
+</div>
+
+<div class="card" id="bioCard">
+  <h2>Biométrie OpenCV</h2>
+  <p id="bioStatus" class="mu" role="status" aria-live="polite"></p>
+  <div class="g2">
+    <div class="bio-block">
+      <h3>Visage</h3>
+      <div class="row"><label class="btn s">Enrôler<input type="file" id="bioEnrollFace" accept="image/*" capture="user" hidden></label><button class="btn s" id="bioCamFace" type="button">Caméra</button><button class="btn s danger-mini" data-bio-del="face" type="button">Supprimer</button></div>
+      <div class="row"><label class="btn s">Vérifier<input type="file" id="bioVerifyFace" accept="image/*" capture="user" hidden></label></div>
+    </div>
+    <div class="bio-block">
+      <h3>Empreinte</h3>
+      <div class="row"><label class="btn s">Enrôler<input type="file" id="bioEnrollFingerprint" accept="image/*" hidden></label><button class="btn s" id="bioCamFingerprint" type="button">Caméra</button><button class="btn s danger-mini" data-bio-del="fingerprint" type="button">Supprimer</button></div>
+      <div class="row"><label class="btn s">Vérifier<input type="file" id="bioVerifyFingerprint" accept="image/*" hidden></label></div>
+    </div>
+  </div>
 </div>
 
 <div class="card"><h2>Métriques IA</h2>
@@ -61,10 +79,13 @@
 <div id="hist" class="mu" aria-live="polite"></div>
 <div class="row" id="histPager" style="margin-top:8px"></div>
 </div>
+<video id="bioCamVideo" autoplay playsinline hidden style="width:100%;max-width:480px;border-radius:12px;margin-top:8px"></video>
 <meta name="csrf" content="{{ csrf_token() }}">
 <script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='app.js') }}"></script>
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='biometrics.js') }}"></script>
 <style nonce="{{ csp_nonce() }}">
 #metrics table{border-collapse:collapse;margin:6px 0;width:100%}
 #metrics th,#metrics td{border:1px solid #333;padding:4px 6px;text-align:left;font-size:.9em}
 #metrics details{margin-top:6px}#metrics summary{cursor:pointer;color:var(--accent,#7dd3fc)}
+.bio-block h3{margin:0 0 6px;font-size:15px;color:#9fb3cc}.btn.s:has(input[type=file]){position:relative;overflow:hidden}
 </style>{% endblock %}

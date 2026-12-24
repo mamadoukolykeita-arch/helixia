@@ -1,69 +1,64 @@
 {% extends "base.html" %}
-{% block nav %}<nav><a href="{{ url_for('home') }}">Tableau de bord</a></nav>{% endblock %}
+{% block nav %}<nav><span class="mu">{{ user.first_name }} {{ user.last_name }}</span><a href="{{ url_for('home') }}">Tableau de bord</a></nav>{% endblock %}
 {% block body %}
 <div class="card dash-hero">
   <div class="hero-copy">
     <p class="eyebrow">Espace personnel</p>
-    <h2 class="hero-title" style="font-size:30px;margin-bottom:6px">Mon <span>compte</span></h2>
-    <p class="mu">Gère ton adresse e-mail et ton mot de passe. Tes modifications sont journalisées.</p>
+    <h2 class="hero-title" style="font-size:30px;margin-bottom:0">{{ user.first_name }} <span>{{ user.last_name }}</span></h2>
   </div>
   <img src="{{ url_for('static', filename='hero-dna.svg') }}" alt="Illustration ADN" class="hero-img">
 </div>
-<div class="g2">
-  <form method="post" class="card gate">
-    <p class="eyebrow">Sécurité</p>
-    <h2>Modifier mes identifiants</h2>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>E-mail<input name="email" type="email" required maxlength="190" autocomplete="username" value="{{ user.email }}"></label>
-    <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
-    <label>Nouveau mot de passe <span class="mu small">(laisser vide pour ne pas changer)</span><input name="new_password" type="password" minlength="12" autocomplete="new-password"></label>
-    <label>Confirmer le nouveau mot de passe<input name="confirm_password" type="password" minlength="12" autocomplete="new-password"></label>
-    <p class="mu small">12 caractères min. avec majuscule, minuscule et chiffre.</p>
-    <button class="btn btn-full">Enregistrer les modifications</button>
-  </form>
-  <div class="card">
-    <p class="eyebrow">Vue d’ensemble</p>
-    <h2>Mon activité</h2>
-    <div class="kpis">
-      <div class="kpi"><b>{{ user.role }}</b><span>Rôle</span></div>
-      <div class="kpi"><b>{{ n }}</b><span>Analyses enregistrées</span></div>
-      <div class="kpi"><b>{{ user.created_at.strftime('%d/%m/%Y') if user.created_at else '—' }}</b><span>Membre depuis</span></div>
-      <div class="kpi"><b>{{ 'Actif' if user.is_active else 'Inactif' }}</b><span>Statut</span></div>
-    </div>
-    <p class="mu">Tes analyses (allèles saisis, empreintes SHA-256 et métriques) sont conservées pour l’historique et le PDF. Tu peux exporter puis supprimer ton historique ou ton compte à tout moment.</p>
-    <p class="mu switch"><a href="{{ url_for('home') }}">← Retour au tableau de bord</a></p>
-  </div>
-</div>
 
-<div class="g2">
+<form method="post" class="card gate" style="max-width:none;margin:0">
+  <h2>Mes informations</h2>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p class="mu">Identifiant : <b>{{ user.code }}</b></p>
+  <div class="g2">
+    <label>Nom<input name="last_name" type="text" required maxlength="80" value="{{ user.last_name or '' }}" autocomplete="family-name"></label>
+    <label>Prénom<input name="first_name" type="text" required maxlength="80" value="{{ user.first_name or '' }}" autocomplete="given-name"></label>
+  </div>
+  <div class="g2">
+    <label>Âge<input name="age" type="number" min="0" max="120" inputmode="numeric" value="{{ user.age if user.age is not none else '' }}"></label>
+    <label>Sexe<select name="gender"><option value="">—</option>{% for g in ['Femme','Homme','Autre'] %}<option value="{{ g }}" {{ 'selected' if user.gender==g else '' }}>{{ g }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="g2">
+    <label>Ville<input name="city" type="text" maxlength="100" value="{{ user.city or '' }}" autocomplete="address-level2"></label>
+    <label>Quartier<input name="quarter" type="text" maxlength="100" value="{{ user.quarter or '' }}"></label>
+  </div>
+  <div class="g2">
+    <label>Adresse<input name="address" type="text" maxlength="200" value="{{ user.address or '' }}" autocomplete="street-address"></label>
+    <label>Pays<input name="country" type="text" maxlength="80" value="{{ user.country or '' }}" autocomplete="country-name"></label>
+  </div>
+  <div class="g2">
+    <label>Téléphone<input name="phone" type="tel" inputmode="tel" required maxlength="30" value="{{ user.phone or '' }}" autocomplete="tel"></label>
+    <label>E-mail <span class="mu small">(facultatif)</span><input name="email" type="email" maxlength="190" value="{{ user.email if not user.email.endswith('@helixia.local') else '' }}" autocomplete="email"></label>
+  </div>
+  <div class="g2">
+    <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
+    <label>Nouveau mot de passe <span class="mu small">(facultatif)</span><input name="new_password" type="password" minlength="12" autocomplete="new-password"></label>
+  </div>
+  <label>Confirmer le nouveau mot de passe<input name="confirm_password" type="password" minlength="12" autocomplete="new-password"></label>
+  <button class="btn">Enregistrer</button>
+</form>
+
+<div class="g2" style="margin-top:14px">
   <form method="post" action="{{ url_for('delete_my_analyses') }}" class="card gate danger-zone" data-confirm="Supprimer tout ton historique ? Cette action est irréversible.">
-    <p class="eyebrow">Confidentialité</p>
     <h2>Supprimer mon historique</h2>
-    <p class="mu">Supprime toutes tes analyses enregistrées (empreintes et résultats). Cette action est irréversible.</p>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
     <button class="btn s danger">Supprimer mon historique</button>
   </form>
   <form method="post" action="{{ url_for('delete_my_account') }}" class="card gate danger-zone" data-confirm="Supprimer définitivement ton compte et toutes tes analyses ? Cette action est irréversible.">
-    <p class="eyebrow">Zone sensible</p>
     <h2>Supprimer mon compte</h2>
-    <p class="mu">Supprime ton compte et toutes tes analyses. Ton identifiant est retiré des journaux d’audit. Action irréversible.</p>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
     <button class="btn s danger">Supprimer mon compte</button>
   </form>
 </div>
-
-<div class="card">
-  <p class="eyebrow">Confidentialité</p>
-  <h2>Données & respect de la vie privée</h2>
-  <p class="mu">Helixia est un outil pédagogique. Il ne traite que des profils STR que tu fournis volontairement (données synthétiques ou autorisées). Les profils bruts ne sont pas stockés : seules les empreintes SHA-256 et les métriques de résultat sont conservées. Tu peux exporter ou supprimer ton historique et supprimer ton compte à tout moment depuis cette page. Les journaux d’audit conservent les actions de sécurité (sans profil brut).</p>
-</div>
+<p class="mu switch"><a href="{{ url_for('home') }}">← Retour au tableau de bord</a></p>
 <script nonce="{{ csp_nonce() }}">
 document.querySelectorAll('form[data-confirm]').forEach(f => {
-  f.addEventListener('submit', (e) => {
-    if (!confirm(f.dataset.confirm)) e.preventDefault();
-  });
+  f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
 });
 </script>
 {% endblock %}

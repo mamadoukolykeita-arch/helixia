@@ -44,7 +44,7 @@ app.config.update(
     # En HTTPS (production/PWA iOS), le navigateur peut ne pas envoyer de Referer :
     # le jeton CSRF signé + lié à la session suffit, sans dépendre du Referer.
     WTF_CSRF_SSL_STRICT=False,
-    PERMANENT_SESSION_LIFETIME=timedelta(minutes=20), MAX_CONTENT_LENGTH=100 * 1024)
+    PERMANENT_SESSION_LIFETIME=timedelta(minutes=20), MAX_CONTENT_LENGTH=6 * 1024 * 1024)
 db = SQLAlchemy(app); bcrypt = Bcrypt(app); csrf = CSRFProtect(app)
 _DUMMY_HASH = bcrypt.generate_password_hash("DummyPass1234").decode()
 
@@ -56,10 +56,17 @@ def ensure_schema():
         eng = db.engine.name
         if eng == "sqlite":
             cols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(users)")).fetchall()]
-            for col, ddl in (('is_active', 'BOOLEAN NOT NULL DEFAULT 1'), ('pw_version', 'INTEGER NOT NULL DEFAULT 0')):
+            for col, ddl in (('is_active', 'BOOLEAN NOT NULL DEFAULT 1'), ('pw_version', 'INTEGER NOT NULL DEFAULT 0'),
+                             ('first_name', 'VARCHAR(80)'), ('last_name', 'VARCHAR(80)'), ('age', 'INTEGER'),
+                             ('gender', 'VARCHAR(20)'), ('city', 'VARCHAR(100)'), ('quarter', 'VARCHAR(100)'),
+                             ('address', 'VARCHAR(200)'), ('phone', 'VARCHAR(30) UNIQUE'), ('country', 'VARCHAR(80)'),
+                             ('code', 'VARCHAR(20) UNIQUE')):
                 if cols and col not in cols:
                     db.session.execute(db.text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
                     db.session.commit()
+            # Matricule HLX-… pour les comptes existants (identifiant sans e-mail)
+            db.session.execute(db.text("UPDATE users SET code = 'HLX-' || printf('%06d', id) WHERE code IS NULL"))
+            db.session.commit()
             acols = [r[1] for r in db.session.execute(db.text("PRAGMA table_info(analyses)")).fetchall()]
             for col, ddl in (('rows_json', 'TEXT'), ('partial', 'INTEGER')):
                 if acols and col not in acols:
@@ -72,6 +79,12 @@ def ensure_schema():
         else:
             db.session.execute(db.text("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE"))
             db.session.execute(db.text("ALTER TABLE users ADD COLUMN IF NOT EXISTS pw_version INTEGER NOT NULL DEFAULT 0"))
+            for col, ddl in (('first_name', 'VARCHAR(80)'), ('last_name', 'VARCHAR(80)'), ('age', 'INTEGER'),
+                             ('gender', 'VARCHAR(20)'), ('city', 'VARCHAR(100)'), ('quarter', 'VARCHAR(100)'),
+                             ('address', 'VARCHAR(200)'), ('phone', 'VARCHAR(30) UNIQUE'), ('country', 'VARCHAR(80)'),
+                             ('code', 'VARCHAR(20) UNIQUE')):
+                db.session.execute(db.text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col} {ddl}"))
+            db.session.execute(db.text("UPDATE users SET code = 'HLX-' || lpad(id::text, 6, '0') WHERE code IS NULL"))
             db.session.execute(db.text("ALTER TABLE analyses ADD COLUMN IF NOT EXISTS rows_json TEXT"))
             db.session.execute(db.text("ALTER TABLE analyses ADD COLUMN IF NOT EXISTS partial INTEGER"))
             db.session.execute(db.text("ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS actor_id INTEGER"))
@@ -79,6 +92,25 @@ def ensure_schema():
     except Exception:
         db.session.rollback()
         app.logger.exception("Échec de la migration de schéma")
+    backfill_identity()
+
+def backfill_identity():
+    """Nom/prénom par défaut pour les comptes créés avant l'identité complète."""
+    try:
+        changed = False
+        for row in User.query.filter(db.or_(User.first_name.is_(None), User.last_name.is_(None))).all():
+            parts = [p for p in re.split(r"[._\-@]+", row.email or "") if p]
+            if not row.first_name:
+                row.first_name = (parts[0].capitalize()[:80] if parts else "Utilisateur")
+            if not row.last_name:
+                row.last_name = (parts[1].capitalize()[:80] if len(parts) > 1 else "Helixia")
+            changed = True
+        if changed:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Échec du remplissage de l'identité")
+
 
 def bootstrap_admin():
     """Sur plan gratuit Render (pas de Shell), promeut le compte ADMIN_EMAIL en admin au démarrage."""
@@ -127,6 +159,17 @@ Talisman(app, force_https=https, session_cookie_secure=https, session_cookie_sam
 class User(db.Model):
     __tablename__ = "users"
     id = db.Column(db.Integer, primary_key=True)
+    # Identité de la personne (l'e-mail n'est plus requis ni affiché ; conservé pour compatibilité)
+    first_name = db.Column(db.String(80))
+    last_name = db.Column(db.String(80))
+    age = db.Column(db.Integer)
+    gender = db.Column(db.String(20))
+    city = db.Column(db.String(100))
+    quarter = db.Column(db.String(100))
+    address = db.Column(db.String(200))
+    country = db.Column(db.String(80))
+    phone = db.Column(db.String(30), unique=True)
+    code = db.Column(db.String(20), unique=True)
     email = db.Column(db.String(190), unique=True, nullable=False)
     pw_hash = db.Column(db.String(100), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="analyste")
@@ -135,6 +178,18 @@ class User(db.Model):
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     pw_version = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Biometric(db.Model):
+    """Gabarit biométrique OpenCV (descripteur numérique uniquement, jamais l'image)."""
+    __tablename__ = "biometrics"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind = db.Column(db.String(20), nullable=False)  # face | fingerprint
+    descriptor = db.Column(db.Text, nullable=False)
+    meta_json = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=utcnow)
+    __table_args__ = (db.UniqueConstraint("user_id", "kind", name="uq_biometric_user_kind"),)
 
 class Analysis(db.Model):
     __tablename__ = "analyses"
@@ -226,6 +281,71 @@ def admin_required():
 def strong(pw): return len(pw) >= 12 and re.search(r"[a-z]", pw) and re.search(r"[A-Z]", pw) and re.search(r"\d", pw)
 
 EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}\.[a-z]{2,}")
+GENDERS = ("", "Femme", "Homme", "Autre")
+BIOMETRIC_KINDS = ("face", "fingerprint")
+
+
+def norm_phone(s):
+    """Normalise un numéro de téléphone : chiffres + '+' initial."""
+    s = (s or "").strip()
+    plus = s.startswith("+")
+    d = re.sub(r"\D", "", s)
+    if plus:
+        d = "+" + d
+    return d[:30]
+
+
+def valid_phone(s):
+    d = re.sub(r"\D", "", s or "")
+    return 8 <= len(d) <= 15
+
+
+def display_name(u):
+    full = f"{(u.first_name or '').strip()} {(u.last_name or '').strip()}".strip()
+    return full or (u.code or u.email or "Utilisateur")
+
+
+def identity_dict(u):
+    return {"code": u.code, "first_name": u.first_name or "", "last_name": u.last_name or "",
+            "full_name": display_name(u), "age": u.age, "gender": u.gender or "",
+            "city": u.city or "", "quarter": u.quarter or "", "address": u.address or "",
+            "country": u.country or "", "phone": u.phone or "",
+            "email": "" if (u.email or "").endswith("@helixia.local") else (u.email or ""),
+            "role": u.role}
+
+
+def find_user(identifier):
+    """Connexion par téléphone, matricule HLX-… ou e-mail (compatibilité)."""
+    ident = (identifier or "").strip().lower()
+    if not ident:
+        return None
+    ph = norm_phone(ident)
+    u = User.query.filter_by(phone=ph).first() if ph else None
+    if u:
+        return u
+    return User.query.filter(db.or_(db.func.lower(User.code) == ident,
+                                    db.func.lower(User.email) == ident)).first()
+
+
+def alloc_code():
+    for _ in range(10):
+        code = "HLX-" + secrets.token_hex(3).upper()
+        if not User.query.filter_by(code=code).first():
+            return code
+    raise RuntimeError("Impossible d'allouer un identifiant unique.")
+
+
+def form_int(name, lo, hi):
+    raw = (request.form.get(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        v = int(raw)
+    except ValueError:
+        raise ValueError("Âge invalide.")
+    if not lo <= v <= hi:
+        raise ValueError(f"Âge invalide ({lo}–{hi}).")
+    return v
 
 def send_mail(to, subject, body):
     """Envoi SMTP optionnel. Sans configuration, renvoie False (lien affiché à l'écran en mode démo)."""
@@ -261,26 +381,68 @@ def home(): return render_template("dashboard.html", user=current_user())
 @limiter.limit("5 per hour", methods=["POST"])
 def register():
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower(); pw = request.form.get("password", "")
-        if len(email) > 190 or not EMAIL_RE.fullmatch(email): flash("E-mail invalide.")
-        elif not strong(pw): flash("Mot de passe : 12 caractères min., majuscule, minuscule et chiffre.")
-        elif User.query.filter_by(email=email).first(): flash("Inscription impossible avec ces informations.")
+        first = (request.form.get("first_name") or "").strip()[:80]
+        last = (request.form.get("last_name") or "").strip()[:80]
+        raw_phone = (request.form.get("phone") or "").strip()
+        phone = norm_phone(raw_phone)
+        email = (request.form.get("email") or "").strip().lower()
+        pw = request.form.get("password", "")
+        code = alloc_code()
+        legacy = not valid_phone(phone)
+        if legacy and not email:
+            flash("Téléphone ou e-mail requis.")
+            return render_template("auth.html", mode="register")
+        if not first or not last:
+            if legacy and email:  # compatibilité avec les anciens comptes / tests par e-mail
+                parts = [p for p in re.split(r"[._\-@]+", email) if p]
+                first = first or (parts[0].capitalize()[:80] if parts else "Utilisateur")
+                last = last or (parts[1].capitalize()[:80] if len(parts) > 1 else "Helixia")
+            else:
+                flash("Nom et prénom obligatoires.")
+                return render_template("auth.html", mode="register")
+        try:
+            age = form_int("age", 0, 120)
+        except ValueError as e:
+            flash(str(e)); return render_template("auth.html", mode="register")
+        gender = request.form.get("gender", "") if request.form.get("gender", "") in GENDERS else ""
+        city = (request.form.get("city") or "").strip()[:100]
+        quarter = (request.form.get("quarter") or "").strip()[:100]
+        address = (request.form.get("address") or "").strip()[:200]
+        country = (request.form.get("country") or "").strip()[:80]
+        if email and (len(email) > 190 or not EMAIL_RE.fullmatch(email)):
+            flash("E-mail invalide (facultatif).")
+        elif email and User.query.filter_by(email=email).first():
+            flash("Cet e-mail est déjà utilisé.")
+        elif not legacy and User.query.filter_by(phone=phone).first():
+            flash("Ce numéro de téléphone est déjà utilisé.")
+        elif not strong(pw):
+            flash("Mot de passe : 12 caractères min., majuscule, minuscule et chiffre.")
         else:
-            u = User(email=email, pw_hash=bcrypt.generate_password_hash(pw).decode()); db.session.add(u)
+            if not email:
+                email = f"{code.lower()}@helixia.local"  # interne, jamais affiché
+            if legacy:
+                phone = "+000" + re.sub(r"\D", "", code)
+            u = User(email=email, phone=phone, code=code, first_name=first, last_name=last,
+                     age=age, gender=gender, city=city, quarter=quarter, address=address,
+                     country=country, pw_hash=bcrypt.generate_password_hash(pw).decode())
+            db.session.add(u)
             try:
                 db.session.commit()
             except IntegrityError:
                 db.session.rollback(); flash("Inscription impossible avec ces informations.")
             else:
-                log("inscription", u.id); return redirect(url_for("login"))
+                log(f"inscription {display_name(u)} ({code})", u.id)
+                flash(f"Compte créé. Ton identifiant est {code}.", "ok")
+                return redirect(url_for("login"))
     return render_template("auth.html", mode="register")
 
 @app.route("/login", methods=["GET", "POST"])
 @limiter.limit("10 per minute", methods=["POST"])
 def login():
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower(); pw = request.form.get("password", "")
-        u = User.query.filter_by(email=email).first(); now = utcnow()
+        ident = request.form.get("identifier") or request.form.get("email") or ""
+        pw = request.form.get("password", "")
+        u = find_user(ident); now = utcnow()
         if u and not u.is_active:
             log("connexion refusée (compte désactivé)", u.id); flash("Compte désactivé.")
         elif u and u.locked_until and u.locked_until > now: flash("Compte temporairement verrouillé.")
@@ -307,15 +469,19 @@ def logout():
 @limiter.limit("5 per hour", methods=["POST"])
 def forgot_password():
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        u = User.query.filter_by(email=email).first()
-        if u:
+        ident = request.form.get("identifier") or request.form.get("email") or ""
+        u = find_user(ident)
+        email = u.email if u else ""
+        if u and email.endswith("@helixia.local"):
+            log("réinitialisation sans e-mail (admin requis)", u.id)
+            flash("Aucun e-mail associé à ce compte : demande la réinitialisation à un administrateur.", "err")
+        elif u:
             token = secrets.token_urlsafe(32)
             rec = PasswordReset(user_id=u.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
                                 expires_at=utcnow() + timedelta(minutes=30))
             db.session.add(rec); db.session.commit()
             link = url_for("reset_password", token=token, _external=True)
-            body = f"Bonjour,\n\nRéinitialisez votre mot de passe Helixia avec ce lien :\n{link}\n\nCe lien expire dans 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail."
+            body = f"Bonjour {display_name(u)},\n\nRéinitialisez votre mot de passe Helixia avec ce lien :\n{link}\n\nCe lien expire dans 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail."
             if send_mail(email, "Helixia — Réinitialisation du mot de passe", body):
                 flash("Si le compte existe, un lien de réinitialisation a été envoyé par e-mail.", "ok")
             elif SHOW_RESET_LINK:
@@ -364,21 +530,48 @@ def account():
         cur = request.form.get("current_password", "")
         new = request.form.get("new_password", "")
         conf = request.form.get("confirm_password", "")
-        email = request.form.get("email", "").strip().lower()
+        email = (request.form.get("email") or "").strip().lower()
+        phone = norm_phone(request.form.get("phone"))
+        legacy = not any(k in request.form for k in ("phone", "first_name", "last_name"))
+        first = (u.first_name or "") if legacy else (request.form.get("first_name") or "").strip()[:80]
+        last = (u.last_name or "") if legacy else (request.form.get("last_name") or "").strip()[:80]
+        if legacy:
+            phone = u.phone or phone
+            gender = u.gender or ""
+        else:
+            gender = request.form.get("gender", "")
+        try:
+            age = form_int("age", 0, 120)
+            err = None
+        except ValueError as e:
+            age, err = None, str(e)
         if not bcrypt.check_password_hash(u.pw_hash, cur): flash("Mot de passe actuel incorrect.")
-        elif len(email) > 190 or not EMAIL_RE.fullmatch(email): flash("E-mail invalide.")
-        elif email != u.email and User.query.filter_by(email=email).first(): flash("Cet e-mail est déjà utilisé.")
+        elif err: flash(err)
+        elif not first or not last: flash("Nom et prénom obligatoires.")
+        elif not valid_phone(phone) and not (legacy and (u.phone or "").startswith("+000")):
+            flash("Téléphone invalide (8 à 15 chiffres).")
+        elif phone != u.phone and User.query.filter_by(phone=phone).first(): flash("Ce numéro de téléphone est déjà utilisé.")
+        elif email and (len(email) > 190 or not EMAIL_RE.fullmatch(email)): flash("E-mail invalide (facultatif).")
+        elif email and email != u.email and User.query.filter_by(email=email).first(): flash("Cet e-mail est déjà utilisé.")
         elif new and not strong(new): flash("Nouveau mot de passe : 12 caractères min., majuscule, minuscule et chiffre.")
         elif new and new != conf: flash("Les deux nouveaux mots de passe ne correspondent pas.")
         else:
-            old = u.email; u.email = email
+            u.first_name, u.last_name, u.age = first, last, age
+            u.gender = gender if gender in GENDERS else ""
+            u.city = (request.form.get("city") or "").strip()[:100]
+            u.quarter = (request.form.get("quarter") or "").strip()[:100]
+            u.address = (request.form.get("address") or "").strip()[:200]
+            u.country = (request.form.get("country") or "").strip()[:80]
+            u.phone = phone
+            if email:
+                u.email = email
             if new: u.pw_hash = bcrypt.generate_password_hash(new).decode(); u.pw_version += 1
             try:
                 db.session.commit()
             except IntegrityError:
-                db.session.rollback(); flash("Cet e-mail est déjà utilisé.")
+                db.session.rollback(); flash("Ces informations sont déjà utilisées.")
             else:
-                log(f"compte mis à jour ({old} -> {email})", u.id)
+                log(f"compte mis à jour ({display_name(u)})", u.id)
                 flash("Compte mis à jour.", "ok"); return redirect(url_for("account"))
     n = Analysis.query.filter_by(user_id=u.id).count()
     return render_template("account.html", user=u, n=n)
@@ -528,7 +721,7 @@ def shared_report(token):
     a = db.session.get(Analysis, rec.analysis_id) or abort(404)
     owner = db.session.get(User, rec.user_id)
     from cellid.report import build_report
-    buf = build_report(a, owner.email if owner else 'utilisateur')
+    buf = build_report(a, display_name(owner) if owner else 'utilisateur')
     return send_file(buf, mimetype="application/pdf", as_attachment=True,
                      download_name=f"helixia-rapport-{a.id}.pdf")
 
@@ -540,6 +733,180 @@ def api_scenario():
     kind = d.get("kind") if isinstance(d, dict) else None
     if kind not in ml.KINDS: abort(400)
     A, B = engine.scenario(kind, random.Random()); return jsonify(a=engine.to_text(A), b=engine.to_text(B))
+
+
+@app.post("/api/vision/qr")
+@login_required
+@limiter.limit("60 per hour")
+def api_vision_qr():
+    d = request.get_json(silent=True)
+    text = (d.get("text") if isinstance(d, dict) else "") or ""
+    text = str(text).strip()
+    if not text:
+        return jsonify(error="Texte manquant."), 400
+    try:
+        from cellid.vision import qr_png
+        png = qr_png(text)
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+    return send_file(io.BytesIO(png), mimetype="image/png", download_name="helixia-qr.png")
+
+
+@app.post("/api/vision/qr-read")
+@login_required
+@limiter.limit("60 per hour")
+def api_vision_qr_read():
+    f = request.files.get("image")
+    if not f or not f.filename:
+        return jsonify(error="Image manquante."), 400
+    data = f.read()
+    if len(data) > 5 * 1024 * 1024:
+        return jsonify(error="Image trop volumineuse (5 Mo max)."), 413
+    try:
+        from cellid.vision import decode_qr_image
+        text = decode_qr_image(data)
+        A, err = engine.parse_profile(text)
+        if err:
+            return jsonify(text=text, loci=len(A), errors=err, ok=False)
+        return jsonify(text=engine.to_text(A), loci=len(A), ok=True)
+    except Exception as e:
+        return jsonify(error=str(e)), 422
+
+
+@app.get("/api/analysis/<int:aid>/card.png")
+@login_required
+def api_analysis_card(aid):
+    u = current_user()
+    a = Analysis.query.filter_by(id=aid, user_id=u.id).first() or abort(404)
+    rows = json.loads(a.rows_json) if a.rows_json else []
+    partial = a.partial if a.partial is not None else sum(1 for r in rows if r.get("status") == "partial")
+    payload = {"id": a.id, "date": a.created_at.strftime("%d/%m/%Y %H:%M") if a.created_at else "",
+               "verdict": a.verdict, "log10_lr": round(a.log10_lr or 0.0, 2), "p_value": a.p_value,
+               "anomaly": a.anomaly or 0,
+               "counts": {"identical": a.identical or 0, "discordant": a.discordant or 0,
+                          "missing": a.missing or 0, "partial": partial},
+               "rows": rows}
+    from cellid.vision import analysis_card_png
+    png = analysis_card_png(payload, display_name(u))
+    return send_file(io.BytesIO(png), mimetype="image/png", download_name=f"helixia-carte-{a.id}.png")
+
+
+def _biometric_image():
+    f = request.files.get("image")
+    data = f.read(5 * 1024 * 1024 + 1) if f and f.filename else b""
+    if not data:
+        raw = (request.form.get("image") or "").strip()
+        if raw.startswith("data:image/"):
+            import base64
+            try: data = base64.b64decode(raw.split(",", 1)[1], validate=True)
+            except Exception: abort(400)
+    if not data: abort(400)
+    if len(data) > 5 * 1024 * 1024: abort(413)
+    return data
+
+
+def _biometric_kind():
+    kind = (request.form.get("kind") or request.args.get("kind") or "").strip().lower()
+    if kind not in BIOMETRIC_KINDS: abort(400)
+    return kind
+
+
+@app.get("/api/biometrics")
+@login_required
+def api_biometrics_status():
+    u = current_user()
+    rows = Biometric.query.filter_by(user_id=u.id).all()
+    return jsonify(enrolled={k: (r is not None) for k, r in
+                              [(k, next((x for x in rows if x.kind == k), None)) for k in BIOMETRIC_KINDS]},
+                   kinds=list(BIOMETRIC_KINDS),
+                   updated={r.kind: r.created_at.strftime("%d/%m/%Y %H:%M") if r.created_at else "" for r in rows})
+
+
+@app.post("/api/biometrics/enroll")
+@login_required
+@limiter.limit("30 per hour")
+def api_biometrics_enroll():
+    u = current_user()
+    kind, data = _biometric_kind(), _biometric_image()
+    from cellid import biometrics
+    try:
+        desc, meta = biometrics.extract(kind, data)
+    except ValueError as e:
+        return jsonify(error=str(e)), 422
+    rec = Biometric.query.filter_by(user_id=u.id, kind=kind).first()
+    if rec:
+        rec.descriptor = json.dumps(desc); rec.meta_json = json.dumps(meta); rec.created_at = utcnow()
+    else:
+        db.session.add(Biometric(user_id=u.id, kind=kind, descriptor=json.dumps(desc),
+                                 meta_json=json.dumps(meta)))
+    db.session.commit()
+    log(f"enrôlement biométrique ({kind})", u.id)
+    return jsonify(ok=True, kind=kind, meta=meta)
+
+
+@app.post("/api/biometrics/verify")
+@login_required
+@limiter.limit("40 per hour")
+def api_biometrics_verify():
+    u = current_user()
+    kind, data = _biometric_kind(), _biometric_image()
+    rec = Biometric.query.filter_by(user_id=u.id, kind=kind).first()
+    if not rec:
+        return jsonify(error="Aucun gabarit enrôlé pour ce type."), 404
+    from cellid import biometrics
+    try:
+        desc, meta = biometrics.extract(kind, data)
+        res = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+    except ValueError as e:
+        return jsonify(error=str(e)), 422
+    res["ok"] = True; res["kind"] = kind
+    return jsonify(res)
+
+
+@app.delete("/api/biometrics/<kind>")
+@login_required
+def api_biometrics_delete(kind):
+    if kind not in BIOMETRIC_KINDS: abort(400)
+    u = current_user()
+    n = Biometric.query.filter_by(user_id=u.id, kind=kind).delete(synchronize_session=False)
+    db.session.commit()
+    log(f"suppression gabarit biométrique ({kind})", u.id)
+    return jsonify(ok=True, deleted=n)
+
+
+@app.post("/api/biometrics/login")
+@limiter.limit("10 per minute", methods=["POST"])
+def api_biometrics_login():
+    ident = (request.form.get("identifier") or "").strip()
+    kind, data = _biometric_kind(), _biometric_image()
+    u = find_user(ident)
+    if not u or not u.is_active:
+        log("échec connexion biométrique", u.id if u else None)
+        return jsonify(error="Identifiant ou biométrie non reconnu."), 401
+    now = utcnow()
+    if u.locked_until and u.locked_until > now:
+        return jsonify(error="Compte temporairement verrouillé."), 401
+    rec = Biometric.query.filter_by(user_id=u.id, kind=kind).first()
+    if not rec:
+        return jsonify(error="Aucune biométrie enrôlée pour ce compte."), 401
+    from cellid import biometrics
+    try:
+        desc, _ = biometrics.extract(kind, data)
+        res = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+    except ValueError as e:
+        return jsonify(error=str(e)), 422
+    if not res["match"]:
+        u.failed_attempts += 1
+        if u.failed_attempts >= 5:
+            u.locked_until = now + timedelta(minutes=15); u.failed_attempts = 0
+        db.session.commit()
+        log("échec connexion biométrique", u.id)
+        return jsonify(error="Biométrie non reconnue."), 401
+    u.failed_attempts = 0; db.session.commit()
+    session.clear(); session.permanent = True
+    session["uid"] = u.id; session["pwv"] = u.pw_version
+    log(f"connexion biométrique ({kind})", u.id)
+    return jsonify(ok=True, full_name=display_name(u), role=u.role)
 
 _TRAIN_STATUS = {"running": False, "last": None, "error": None}
 
@@ -614,7 +981,8 @@ def api_freq_set_select():
 def api_me():
     u = current_user()
     if not u: abort(401)
-    return jsonify(email=u.email, role=u.role)
+    d = identity_dict(u); d["role"] = u.role
+    return jsonify(d)
 
 @app.get("/api/export")
 def api_export():
@@ -670,7 +1038,7 @@ def api_report(aid):
     u = current_user()
     a = Analysis.query.filter_by(id=aid, user_id=u.id).first() or abort(404)
     from cellid.report import build_report
-    buf = build_report(a, u.email)
+    buf = build_report(a, display_name(u))
     return send_file(buf, mimetype="application/pdf", as_attachment=True,
                      download_name=f"helixia-rapport-{aid}.pdf")
 
@@ -765,7 +1133,7 @@ def admin_user_role(uid):
     if role not in ("admin", "analyste"): abort(400)
     if u.id == admin.id and role != "admin":
         flash("Vous ne pouvez pas retirer votre propre rôle admin."); return redirect(url_for("admin_users"))
-    u.role = role; db.session.commit(); log(f"role {u.email}->{role}", admin.id)
+    u.role = role; db.session.commit(); log(f"role {display_name(u)}->{role}", admin.id)
     flash("Rôle mis à jour."); return redirect(url_for("admin_users"))
 
 @app.post("/admin/users/<int:uid>/toggle")
@@ -777,7 +1145,7 @@ def admin_user_toggle(uid):
         flash("Vous ne pouvez pas désactiver votre propre compte."); return redirect(url_for("admin_users"))
     u.is_active = not bool(u.is_active)
     if u.is_active: u.failed_attempts = 0; u.locked_until = None
-    db.session.commit(); log(f"{'activation' if u.is_active else 'désactivation'} {u.email}", admin.id)
+    db.session.commit(); log(f"{'activation' if u.is_active else 'désactivation'} {display_name(u)}", admin.id)
     flash("Statut mis à jour."); return redirect(url_for("admin_users"))
 
 @app.post("/admin/users/<int:uid>/reset-password")
@@ -790,8 +1158,8 @@ def admin_user_reset_password(uid):
         flash("Mot de passe : 12 caractères min., majuscule, minuscule et chiffre."); return redirect(url_for("admin_users"))
     u.pw_hash = bcrypt.generate_password_hash(pw).decode(); u.pw_version += 1
     u.failed_attempts = 0; u.locked_until = None
-    db.session.commit(); log(f"réinitialisation mot de passe {u.email}", admin.id)
-    flash(f"Mot de passe réinitialisé pour {u.email}."); return redirect(url_for("admin_users"))
+    db.session.commit(); log(f"réinitialisation mot de passe {display_name(u)}", admin.id)
+    flash(f"Mot de passe réinitialisé pour {display_name(u)}."); return redirect(url_for("admin_users"))
 
 def _wants_json():
     return request.path.startswith('/api/') or request.path.startswith('/manifest') or request.accept_mimetypes.accept_json and not request.accept_mimetypes.accept_html
@@ -824,8 +1192,8 @@ def _404(e):
 @app.errorhandler(413)
 def _413(e):
     if request.path.startswith('/api/'):
-        return jsonify(error="Fichier trop volumineux (100 Ko max)."), 413
-    flash("Fichier trop volumineux (100 Ko max).", "err")
+        return jsonify(error="Fichier trop volumineux (100 Ko max pour les profils, 5 Mo pour les images)."), 413
+    flash("Fichier trop volumineux.", "err")
     return redirect(url_for('home'))
 
 @app.errorhandler(429)
@@ -858,7 +1226,10 @@ def create_admin(email):
         u.failed_attempts = 0; u.locked_until = None
         db.session.commit(); click.echo("Compte existant promu admin (mot de passe mis à jour).")
         return
-    db.session.add(User(email=email, pw_hash=bcrypt.generate_password_hash(pw).decode(), role="admin"))
+    parts = [p for p in re.split(r"[._\-@]+", email) if p]
+    db.session.add(User(email=email, code=alloc_code(), first_name=parts[0].capitalize()[:80] if parts else "Admin",
+                        last_name=(parts[1].capitalize()[:80] if len(parts) > 1 else "Helixia"),
+                        pw_hash=bcrypt.generate_password_hash(pw).decode(), role="admin"))
     db.session.commit(); click.echo("Admin créé.")
 
 @app.cli.command("train-ml")

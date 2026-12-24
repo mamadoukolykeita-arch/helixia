@@ -36,7 +36,7 @@ async function api(url, opts = {}) {
 }
 const post = (u, b) => api(u, {method:'POST', body: JSON.stringify(b)});
 document.querySelectorAll('[data-sc]').forEach(b => b.onclick = async () => {
-  try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), `Scénario « ${b.textContent.trim()} » chargé. Tu peux lancer l’analyse.`, 'mu ok'); $('#ta').focus(); }
+  try { const d = await post('/api/scenario', {kind: b.dataset.sc}); $('#ta').value = d.a; $('#tb').value = d.b; statusBox($('#importStatus'), 'Scénario chargé.', 'mu ok'); $('#ta').focus(); }
   catch(e){ statusBox($('#importStatus'), e.message, 'err'); }
 });
 let histPage = 1;
@@ -44,6 +44,8 @@ function renderAnalysis(d, opts={}) {
   const outCard = $('#res'); const o = $('#out'); const pdf = $('#dlPdf');
   outCard.hidden = false; o.textContent = '';
   if (pdf && d.id) { pdf.hidden = false; pdf.href = '/api/report/' + d.id; }
+  const card = $('#dlCard');
+  if (card) { card.hidden = !d.id; card.href = d.id ? ('/api/analysis/' + d.id + '/card.png') : '#'; }
   const shareBtn = $('#shareReport');
   if (shareBtn) { shareBtn.hidden = !d.id; shareBtn.dataset.id = d.id || ''; }
   const title = opts.fromHistory ? `Analyse #${d.id} — ${d.date || ''}` : null;
@@ -57,9 +59,6 @@ function renderAnalysis(d, opts={}) {
   addKpi(fmtP(d.p_value), 'p-valeur (simulation)');
   addKpi(String(d.anomaly ?? '—'), 'Indice d’anomalie /100');
   o.appendChild(kp);
-  [`Loci identiques : ${c.identical ?? 0}/13 · partiels : ${c.partial ?? 0} · discordants : ${c.discordant ?? 0} · manquants : ${c.missing ?? 0}`,
-   `log10 LR cumulé : ${d.log10_lr ?? '—'} · p-valeur (simulation) : ${fmtP(d.p_value)}`,
-   `Indice d’anomalie : ${d.anomaly ?? '—'}/100`].forEach(t => o.appendChild(el('p', '', t)));
   if (d.ml) o.appendChild(el('p','', `IA (forêt aléatoire) : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
   if (d.ml_models) {
     if (d.ml_models.decision_tree) o.appendChild(el('p','', `IA (arbre de décision) : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
@@ -67,7 +66,6 @@ function renderAnalysis(d, opts={}) {
   }
   const ha = d.hash_a || '—', hb = d.hash_b || '—';
   o.appendChild(el('p', '', `Empreintes SHA-256 : A ${ha} · B ${hb}`));
-  o.appendChild(el('p', 'mu', 'Limites : fréquences alléliques synthétiques, 13 loci, résultat pédagogique non probant juridiquement.'));
   const t = $('#tbl'); t.textContent = '';
   if (d.rows && d.rows.length) {
     const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
@@ -139,13 +137,43 @@ async function importFile(file, target) {
     const fd = new FormData(); fd.append('file', file);
     const d = await api('/api/import', {method: 'POST', body: fd});
     $(target).value = d.text;
-    const preview = (d.preview || []).slice(0,5).join(' · ');
-    statusBox(st, `${d.loci} loci importés dans l’échantillon ${target === '#ta' ? 'A' : 'B'}. Aperçu : ${preview}${(d.preview||[]).length>5?' …':''}`, 'mu ok');
+    statusBox(st, `${d.loci} loci importés (${target === '#ta' ? 'A' : 'B'}).`, 'mu ok');
   } catch(e){ statusBox(st, e.message, 'err'); }
   finally { const inp = target === '#ta' ? $('#fileA') : $('#fileB'); if(inp) inp.value = ''; }
 }
 const fa = $('#fileA'); if (fa) fa.onchange = () => importFile(fa.files[0], '#ta');
 const fb = $('#fileB'); if (fb) fb.onchange = () => importFile(fb.files[0], '#tb');
+
+async function makeQr(target) {
+  const st = $('#importStatus'); if (!st) return;
+  const text = $(target).value.trim();
+  if (!text) { statusBox(st, 'Champ vide.', 'err'); return; }
+  statusBox(st, 'QR en cours…', 'mu');
+  try {
+    const r = await fetch('/api/vision/qr', { method: 'POST', headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'Erreur QR.'); }
+    const blob = await r.blob();
+    downloadBlob(blob, 'helixia-qr-' + (target === '#ta' ? 'A' : 'B') + '.png');
+    statusBox(st, 'QR généré.', 'mu ok');
+  } catch (e) { statusBox(st, e.message, 'err'); }
+}
+async function readQr(file, target) {
+  const st = $('#importStatus'); if (!file || !st) return;
+  statusBox(st, 'Lecture QR…', 'mu');
+  try {
+    const fd = new FormData(); fd.append('image', file);
+    const d = await api('/api/vision/qr-read', { method: 'POST', body: fd });
+    if (!d.ok) { statusBox(st, (d.errors || ['QR invalide.']).join(' · '), 'err'); return; }
+    $(target).value = d.text;
+    statusBox(st, `${d.loci} loci lus dans l’échantillon ${target === '#ta' ? 'A' : 'B'}.`, 'mu ok');
+  } catch (e) { statusBox(st, e.message, 'err'); }
+}
+const qma = $('#qrMakeA'), qmb = $('#qrMakeB');
+if (qma) qma.onclick = () => makeQr('#ta');
+if (qmb) qmb.onclick = () => makeQr('#tb');
+const qra = $('#qrA'), qrb = $('#qrB');
+if (qra) qra.onchange = () => { readQr(qra.files[0], '#ta'); qra.value = ''; };
+if (qrb) qrb.onchange = () => { readQr(qrb.files[0], '#tb'); qrb.value = ''; };
 
 async function loadCharts() {
   const box = $('#charts'); if (!box) return;
@@ -220,7 +248,6 @@ if (goBtn) goBtn.onclick = async () => {
   try {
     const d = await post('/api/analyze', {a: $('#ta').value, b: $('#tb').value});
     renderAnalysis(d);
-    try { localStorage.setItem('helixia_onboarding_done','1'); const ob=$('#onboarding'); if(ob) ob.hidden=true; const gd=$('#guideDetails'); if(gd) gd.open=true; } catch {}
     $('#res').scrollIntoView({behavior:'smooth', block:'start'});
     histPage = 1; history(1);
   } catch(e) {
@@ -336,6 +363,4 @@ if ($('#hist')) history(1);
 if ($('#metrics')) loadMetrics();
 if ($('#freqSet')) loadFreqSets();
 if ($('#charts')) loadCharts();
-
-// show onboarding again only when no history and no result? keep hidden once dismissed
 

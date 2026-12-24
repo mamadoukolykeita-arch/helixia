@@ -18,10 +18,12 @@ Le nom **Helixia** évoque donc :
 Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (Safari iOS → Partager → Sur l’écran d’accueil ; Chrome → Installer l’application). L’installation PWA nécessite HTTPS.
 
 ## Parcours utilisateur
-- **Onboarding guidé** : exemple pré-rempli + guide pour comprendre LR, p-valeur, anomalie et verdict.
-- **Mot de passe oublié** : lien à usage unique valable 30 min. Envoyé par e-mail si `SMTP_*` est configuré. En local (démo) le lien peut s’afficher à l’écran ; en production (`FORCE_HTTPS=1`) il n’est jamais affiché sans SMTP (`SHOW_RESET_LINK`).
-- **Mon compte** : modification e-mail/mot de passe, suppression de l’historique, suppression du compte, export/confidentialité.
-- **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable + aperçu après import.
+- **Identité de la personne** : inscription et connexion par **téléphone, nom/prénom, âge, sexe, ville, quartier, adresse, pays** et identifiant `HLX-…` (l’e-mail est facultatif ; conservé uniquement pour la récupération du mot de passe). Les comptes existants reçoivent automatiquement un identifiant `HLX-…` et un nom.
+- **Biométrie OpenCV** : enrôlement, vérification et connexion par **visage** (Haar + descripteur LBP/DCT) ou **empreinte** (Zhang-Suen + minutiae/champ d’orientation), par fichier image ou capture caméra. Seul le **descripteur numérique** est enregistré, jamais l’image ; il est supprimable à tout moment.
+- **QR & carte PNG** : génération/lecture de QR code STR (OpenCV + `qrcode`) et carte visuelle PNG d’une analyse.
+- **Mot de passe oublié** : lien à usage unique valable 30 min. Envoyé par e-mail si `SMTP_*` est configuré ; sans e-mail associé, un administrateur peut réinitialiser le mot de passe.
+- **Mon compte** : modification des informations personnelles et du mot de passe, suppression de l’historique, suppression du compte, export/confidentialité.
+- **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable.
 - **Historique** : filtres/recherche/pagination, réouverture du détail d’une analyse, export CSV.
 - **Rapport PDF / Graphiques** : rapport téléchargeable par analyse, partage par lien (7 jours), et graphiques (concordance, ROC, métriques, matrice de confusion).
 - **PWA** : installable mobile, cache hors-ligne avec page dédiée.

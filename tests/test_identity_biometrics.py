@@ -1,0 +1,161 @@
+import io
+import json
+import os
+
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+import cv2
+import numpy as np
+import app as appmod
+
+a = appmod.app
+a.config.update(TESTING=True, WTF_CSRF_ENABLED=False, RATELIMIT_ENABLED=False)
+appmod.limiter.enabled = False
+
+_seq = [0]
+
+
+def new_user(**over):
+    with a.app_context():
+        appmod.db.create_all()
+    _seq[0] += 1
+    d = {
+        "last_name": "Keita", "first_name": "Mamadou", "age": "28", "gender": "Homme",
+        "city": "Dakar", "quarter": "Plateau", "address": "12 Avenue de la Republique",
+        "country": "Senegal", "phone": f"+22177{1000000 + _seq[0]}",
+        "password": "Abcdefghij12",
+    }
+    d.update(over)
+    c = a.test_client()
+    assert c.post("/register", data=d).status_code == 302, "inscription refusée"
+    assert c.post("/login", data={"identifier": d["phone"], "password": d["password"]}).status_code == 302
+    return c, d
+
+
+def _png(img):
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+    return buf.tobytes()
+
+
+def synthetic_face(seed=1):
+    rng = np.random.default_rng(seed)
+    img = np.full((300, 300, 3), 210, np.uint8)
+    cv2.ellipse(img, (150, 150), (70, 94), 0, 0, 360, (90, 75, 60), -1)
+    cv2.ellipse(img, (150, 150), (68, 91), 0, 0, 360, (200, 165, 135), -1)
+    for dx in (-25, 25):
+        cv2.ellipse(img, (150 + dx, 130), (12, 7), 0, 0, 360, (40, 35, 35), -1)
+        cv2.circle(img, (150 + dx, 130), 3, (20, 20, 20), -1)
+    cv2.ellipse(img, (150, 192), (22, 7), 0, 0, 360, (110, 60, 65), -1)
+    img = np.clip(img.astype(np.int16) + rng.integers(-5, 6, (300, 300, 1), dtype=np.int16), 0, 255).astype(np.uint8)
+    return _png(img)
+
+
+def synthetic_fingerprint(seed=1):
+    img = np.full((320, 320), 255, np.uint8)
+    for y in range(320):
+        for x in range(320):
+            r = np.hypot(x - 160, y - 160)
+            if r < 130:
+                v = int(120 + 55 * np.sin(x * 0.28 + y * 0.06 + seed * 3 + 0.004 * r * r))
+                img[y, x] = max(0, min(255, v))
+    return _png(img)
+
+
+SAMPLE = """CSF1PO,11,12
+FGA,22,24
+TH01,7,9.3
+TPOX,8,11
+vWA,16,18
+D3S1358,15,16
+D5S818,11,12
+D7S820,10,11
+D8S1179,13,14
+D13S317,11,12
+D16S539,11,13
+D18S51,12,15
+D21S11,29,30"""
+
+
+def test_identity_registration_login_and_display():
+    c, d = new_user()
+    assert c.post("/login", data={"identifier": d["phone"], "password": d["password"]}).status_code == 302
+    me = c.get("/api/me").get_json()
+    assert me["full_name"] == "Mamadou Keita"
+    assert me["age"] == 28 and me["city"] == "Dakar" and me["quarter"] == "Plateau"
+    assert me["phone"] == d["phone"] and me["email"] == ""
+    assert me["code"].startswith("HLX-")
+    home = c.get("/").get_data(as_text=True)
+    assert "Mamadou Keita" in home and "@helixia.local" not in home
+    # Connexion par matricule
+    c.post("/logout")
+    assert c.post("/login", data={"identifier": me["code"], "password": d["password"]}).status_code == 302
+    # Téléphone dupliqué refusé
+    c2 = a.test_client()
+    dup = dict(d, first_name="Autre")
+    r = c2.post("/register", data=dup)
+    assert r.status_code == 200 and "déjà utilisé" in r.get_data(as_text=True)
+
+
+def test_account_identity_update():
+    c, d = new_user()
+    r = c.post("/account", data={
+        "last_name": "Diallo", "first_name": "Awa", "age": "31", "gender": "Femme",
+        "city": "Thies", "quarter": "Medina", "address": "Rue 4", "country": "Senegal",
+        "phone": "+22178" + str(2000000 + _seq[0]),
+        "current_password": d["password"],
+    })
+    assert r.status_code == 302
+    me = c.get("/api/me").get_json()
+    assert me["full_name"] == "Awa Diallo" and me["city"] == "Thies" and me["age"] == 31
+    assert me["gender"] == "Femme" and me["quarter"] == "Medina"
+
+
+def test_biometric_enroll_verify_and_login():
+    c, d = new_user()
+    face = synthetic_face()
+    print_img = synthetic_fingerprint()
+    # Visage : enrôlement + vérification + connexion
+    r = c.post("/api/biometrics/enroll", data={"kind": "face", "image": (io.BytesIO(face), "face.png")},
+               content_type="multipart/form-data")
+    assert r.status_code == 200 and r.get_json()["ok"] is True
+    st = c.get("/api/biometrics").get_json()
+    assert st["enrolled"]["face"] is True and st["enrolled"]["fingerprint"] is False
+    v = c.post("/api/biometrics/verify", data={"kind": "face", "image": (io.BytesIO(face), "face.png")},
+               content_type="multipart/form-data").get_json()
+    assert v["match"] is True and v["score"] == 1.0
+    c.post("/logout")
+    login = c.post("/api/biometrics/login", data={
+        "identifier": d["phone"], "kind": "face", "image": (io.BytesIO(face), "face.png")
+    }, content_type="multipart/form-data")
+    assert login.status_code == 200 and login.get_json()["full_name"] == "Mamadou Keita"
+    assert c.get("/api/me").status_code == 200
+    # Empreinte : enrôlement + vérification
+    r = c.post("/api/biometrics/enroll", data={"kind": "fingerprint", "image": (io.BytesIO(print_img), "print.png")},
+               content_type="multipart/form-data")
+    assert r.status_code == 200 and r.get_json()["ok"] is True
+    v = c.post("/api/biometrics/verify", data={"kind": "fingerprint", "image": (io.BytesIO(print_img), "print.png")},
+               content_type="multipart/form-data").get_json()
+    assert v["match"] is True and 0 <= v["score"] <= 1
+    # Suppression du gabarit face : connexion biométrique impossible
+    assert c.delete("/api/biometrics/face").status_code == 200
+    c.post("/logout")
+    assert c.post("/api/biometrics/login", data={
+        "identifier": d["phone"], "kind": "face", "image": (io.BytesIO(face), "face.png")
+    }, content_type="multipart/form-data").status_code == 401
+
+
+def test_opencv_qr_and_analysis_card():
+    c, d = new_user()
+    assert c.post("/login", data={"identifier": d["phone"], "password": d["password"]}).status_code == 302
+    r = c.post("/api/vision/qr", json={"text": SAMPLE})
+    assert r.status_code == 200 and r.data.startswith(b"\x89PNG")
+    rd = c.post("/api/vision/qr-read", data={"image": (io.BytesIO(r.data), "qr.png")},
+                content_type="multipart/form-data")
+    assert rd.status_code == 200 and rd.get_json()["ok"] is True and rd.get_json()["loci"] == 13
+    an = c.post("/api/analyze", json={"a": SAMPLE, "b": SAMPLE})
+    assert an.status_code == 200
+    aid = an.get_json()["id"]
+    card = c.get(f"/api/analysis/{aid}/card.png")
+    assert card.status_code == 200 and card.data.startswith(b"\x89PNG")
+    pdf = c.get(f"/api/report/{aid}")
+    assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"

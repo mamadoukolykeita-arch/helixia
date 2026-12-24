@@ -1,10 +1,11 @@
-const CACHE = 'helixia-v12';
+const CACHE = 'helixia-v13';
 const ASSETS = [
   '/offline.html',
   '/static/style.css',
   '/static/app.js',
+  '/static/biometrics.js',
   '/static/pwa.js',
-  '/static/manifest.webmanifest',
+  '/manifest.webmanifest',
   '/static/hero-dna.svg',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png'

@@ -5,31 +5,75 @@
     <div class="hero-copy">
       <p class="eyebrow">Plateforme pédagogique sécurisée</p>
       <h2 class="hero-title">Analyse de concordance <span>génétique STR</span></h2>
-      <p class="hero-text">Helixia compare deux profils STR, calcule le LR, la p-valeur, l’indice d’anomalie et affiche des métriques IA (forêt aléatoire, arbre de décision, régression linéaire).</p>
       <div class="hero-badges">
         <span class="badge">13 loci CODIS</span>
         <span class="badge">IA explicable</span>
-        <span class="badge">Audit sécurisé</span>
+        <span class="badge">Biométrie OpenCV</span>
         <span class="badge">PWA installable</span>
       </div>
       <div class="hero-visual">
         <img src="{{ url_for('static', filename='hero-dna.svg') }}" alt="Illustration ADN futuriste" class="hero-img">
       </div>
-      <p class="mu">Usage pédagogique uniquement · données synthétiques ou autorisées.</p>
     </div>
   </section>
 
+  <div class="auth-col">
+  <meta name="csrf" content="{{ csrf_token() }}">
+  {% if mode=='register' %}
   <form method="post" class="card gate auth-card">
-    <p class="eyebrow">{{ 'Nouveau compte' if mode=='register' else 'Espace sécurisé' }}</p>
-    <h2>{{ 'Créer un compte' if mode=='register' else 'Connexion' }}</h2>
-    <p class="mu">{{ 'Crée ton compte pour accéder au tableau de bord.' if mode=='register' else 'Connecte-toi pour lancer une analyse.' }}</p>
+    <p class="eyebrow">Nouveau compte</p>
+    <h2>Créer un compte</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="g2">
+      <label>Nom<input name="last_name" type="text" required maxlength="80" autocomplete="family-name"></label>
+      <label>Prénom<input name="first_name" type="text" required maxlength="80" autocomplete="given-name"></label>
+    </div>
+    <div class="g2">
+      <label>Âge<input name="age" type="number" min="0" max="120" inputmode="numeric" autocomplete="off"></label>
+      <label>Sexe<select name="gender"><option value="">—</option><option value="Femme">Femme</option><option value="Homme">Homme</option><option value="Autre">Autre</option></select></label>
+    </div>
+    <div class="g2">
+      <label>Ville<input name="city" type="text" maxlength="100" autocomplete="address-level2"></label>
+      <label>Quartier<input name="quarter" type="text" maxlength="100"></label>
+    </div>
+    <label>Adresse<input name="address" type="text" maxlength="200" autocomplete="street-address"></label>
+    <div class="g2">
+      <label>Téléphone<input name="phone" type="tel" inputmode="tel" required maxlength="30" autocomplete="tel" placeholder="+221 …"></label>
+      <label>Pays<input name="country" type="text" maxlength="80" autocomplete="country-name"></label>
+    </div>
+    <label>E-mail <span class="mu small">(facultatif)</span><input name="email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="190" autocomplete="email" placeholder="facultatif"></label>
+    <label>Mot de passe<div class="pw-field"><input name="password" type="password" required minlength="12" autocomplete="new-password" placeholder="12 caractères min."><button type="button" class="pw-toggle" data-pw-toggle aria-label="Afficher le mot de passe">Voir</button></div></label>
+    <p class="mu small">12 caractères min. avec majuscule, minuscule et chiffre.</p>
+    <button class="btn btn-full">S’inscrire</button>
+    <p class="mu switch">Déjà inscrit ? <a href="{{ url_for('login') }}">Se connecter</a></p>
+  </form>
+  {% else %}
+  <form method="post" class="card gate auth-card">
+    <p class="eyebrow">Espace sécurisé</p>
+    <h2>Connexion</h2>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
-    <label>E-mail<input name="email" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" required maxlength="190" autocomplete="username" placeholder="nom@exemple.com"></label>
-    <label>Mot de passe<div class="pw-field"><input name="password" type="password" required minlength="{{ 12 if mode=='register' else 1 }}" autocomplete="{{ 'new-password' if mode=='register' else 'current-password' }}" placeholder="{{ '12 caractères min.' if mode=='register' else 'Votre mot de passe' }}"><button type="button" class="pw-toggle" data-pw-toggle aria-label="Afficher le mot de passe">Voir</button></div></label>
-    {% if mode=='register' %}<p class="mu small">12 caractères min. avec majuscule, minuscule et chiffre.</p>{% endif %}
-    <button class="btn btn-full">{{ 'S’inscrire' if mode=='register' else 'Se connecter' }}</button>
-    <p class="mu switch">{% if mode=='login' %}Pas de compte ? <a href="{{ url_for('register') }}">Créer un compte</a> · <a href="{{ url_for('forgot_password') }}">Mot de passe oublié ?</a>{% else %}Déjà inscrit ? <a href="{{ url_for('login') }}">Se connecter</a>{% endif %}</p>
+    <label>Téléphone / identifiant<input name="identifier" type="text" required maxlength="190" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Téléphone ou HLX-……"></label>
+    <label>Mot de passe<div class="pw-field"><input name="password" type="password" required minlength="1" autocomplete="current-password" placeholder="Votre mot de passe"><button type="button" class="pw-toggle" data-pw-toggle aria-label="Afficher le mot de passe">Voir</button></div></label>
+    <button class="btn btn-full">Se connecter</button>
+    <p class="mu switch">Pas de compte ? <a href="{{ url_for('register') }}">Créer un compte</a> · <a href="{{ url_for('forgot_password') }}">Mot de passe oublié ?</a></p>
   </form>
+
+  <section class="card gate auth-card">
+    <p class="eyebrow">OpenCV</p>
+    <h2>Visage ou empreinte</h2>
+    <form id="bioLoginForm">
+      <label>Téléphone / identifiant<input name="identifier" type="text" required maxlength="190" autocomplete="username" autocapitalize="none" placeholder="HLX-…… ou téléphone"></label>
+      <div class="g2">
+        <label>Type<select name="kind"><option value="face">Visage</option><option value="fingerprint">Empreinte</option></select></label>
+        <label>Photo<input id="bioLoginImage" name="image" type="file" accept="image/*" capture="user" required></label>
+      </div>
+      <button class="btn btn-full" type="submit">Se connecter par biométrie</button>
+      <p id="bioLoginStatus" class="mu" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+  {% endif %}
+  </div>
 </div>
+<script nonce="{{ csp_nonce() }}" src="{{ url_for('static', filename='biometrics.js') }}"></script>
 {% endblock %}
