@@ -50,8 +50,11 @@
     } catch (e) { status(st, e.message, false); }
   }
 
+  let busy = false;
   async function action(kind, mode, file) {
     const st = $('bioStatus');
+    if (busy) return;
+    busy = true;
     status(st, 'Traitement OpenCV…');
     try {
       const url = mode === 'enroll' ? '/api/biometrics/enroll' : '/api/biometrics/verify';
@@ -65,6 +68,7 @@
         status(st, d.match ? `${label(kind)} reconnu (${pct} %).` : `${label(kind)} non reconnu (${pct} % / seuil ${seuil} %).`, !!d.match, true);
       }
     } catch (e) { status(st, e.message, false, true); }
+    finally { busy = false; }
   }
 
   [['bioEnrollFace', 'face', 'enroll'], ['bioVerifyFace', 'face', 'verify'],
@@ -121,12 +125,36 @@
     try { await v.play(); } catch {}
     status($('bioStatus'), `${label(kind)} dans le cadre : Enrôler ou Vérifier.`, true);
   }
+  // Ne garder que la zone du cadre de guidage (crêtes / visage cadrés)
+  function cropToGuide(v, kind) {
+    const rect = v.getBoundingClientRect();
+    const vw = v.videoWidth, vh = v.videoHeight;
+    if (!rect.width || !rect.height) return { x: 0, y: 0, w: vw, h: vh };
+    const boxRatio = rect.width / rect.height, vidRatio = vw / vh;
+    let visW = vw, visH = vh, offX = 0, offY = 0;
+    if (vidRatio > boxRatio) { visW = vh * boxRatio; offX = (vw - visW) / 2; }
+    else { visH = vw / boxRatio; offY = (vh - visH) / 2; }
+    const scale = visW / rect.width;
+    const gw = rect.width * (kind === 'face' ? 0.52 : 0.58);
+    const gh = kind === 'face' ? rect.height * 0.66 : gw;
+    let x = offX + (rect.width - gw) / 2 * scale;
+    let y = offY + (rect.height - gh) / 2 * scale;
+    let w = gw * scale, h = gh * scale;
+    if (kind === 'face') {
+      const mx = w * 0.15, my = h * 0.15;
+      x -= mx; y -= my; w += 2 * mx; h += 2 * my;
+    }
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+    w = Math.min(vw - x, Math.round(w)); h = Math.min(vh - y, Math.round(h));
+    return { x, y, w, h };
+  }
   function captureCamera(mode) {
     const v = $('bioCamVideo');
     if (!v || !v.videoWidth || !camKind) return;
+    const cr = cropToGuide(v, camKind);
     const canvas = document.createElement('canvas');
-    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-    canvas.getContext('2d').drawImage(v, 0, 0);
+    canvas.width = cr.w; canvas.height = cr.h;
+    canvas.getContext('2d').drawImage(v, cr.x, cr.y, cr.w, cr.h, 0, 0, cr.w, cr.h);
     const bin = atob(canvas.toDataURL('image/png').split(',')[1]);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
