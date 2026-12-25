@@ -96,6 +96,22 @@ def test_identity_registration_login_and_display():
     assert r.status_code == 200 and "déjà utilisé" in r.get_data(as_text=True)
 
 
+def test_identity_suit_le_compte_connecte_sans_cache():
+    c1, d1 = new_user(first_name="Mamadou", last_name="Keita")
+    home1 = c1.get("/")
+    assert home1.headers.get("Cache-Control", "").startswith("no-store")
+    assert "Mamadou" in home1.get_data(as_text=True)
+    # Un second compte se connecte dans la même session : son nom remplace le précédent
+    d2 = dict(d1, first_name="Awa", last_name="Diallo", phone=f"+22177{3000000 + _seq[0]}")
+    c2 = a.test_client()
+    assert c2.post("/register", data=d2).status_code == 302
+    assert c2.post("/login", data={"identifier": d2["phone"], "password": d2["password"]}).status_code == 302
+    home2 = c2.get("/")
+    text2 = home2.get_data(as_text=True)
+    assert "Awa" in text2 and "Diallo" in text2 and "Mamadou" not in text2
+    assert c2.get("/api/me").get_json()["full_name"] == "Awa Diallo"
+
+
 def test_account_identity_update():
     c, d = new_user()
     r = c.post("/account", data={

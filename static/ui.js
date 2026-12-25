@@ -129,6 +129,23 @@
     };
     inp.focus();
   }
+  /* L'identité affichée suit toujours la session active (changement d'onglet / de compte) */
+  const identityCode = $('#copyCode')?.dataset.code || $('.sidebar-foot .code')?.textContent.trim();
+  if (identityCode) {
+    let checking = false;
+    const checkIdentity = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const r = await fetch('/api/me', {cache:'no-store'});
+        if (!r.ok || (await r.json()).code !== identityCode) location.reload();
+      } catch {}
+      finally { checking = false; }
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdentity(); });
+    window.addEventListener('focus', checkIdentity);
+  }
+
   window.HLX = {toast, confirm:confirmDialog, prompt:promptDialog, view, closeOverlay};
   if (paletteBtn && hasViews) paletteBtn.onclick = openPalette;
   if (!hasViews) return;

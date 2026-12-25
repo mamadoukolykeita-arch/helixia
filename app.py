@@ -130,6 +130,13 @@ def bootstrap_admin():
 
 _schema_ready = False
 
+@app.after_request
+def _private_no_store(resp):
+    """Empêche le navigateur de réafficher l'identité d'un compte précédent."""
+    if not request.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return resp
+
 @app.before_request
 def _ensure_schema_once():
     global _schema_ready
@@ -575,7 +582,7 @@ def account():
         if not bcrypt.check_password_hash(u.pw_hash, cur): flash("Mot de passe actuel incorrect.")
         elif err: flash(err)
         elif not first or not last: flash("Nom et prénom obligatoires.")
-        elif not valid_phone(phone) and not (legacy and (u.phone or "").startswith("+000")):
+        elif not valid_phone(phone) and not (legacy and (u.phone or "").startswith("+000")) and not (not phone and u.email):
             flash("Téléphone invalide (8 à 15 chiffres).")
         elif phone != u.phone and User.query.filter_by(phone=phone).first(): flash("Ce numéro de téléphone est déjà utilisé.")
         elif email and (len(email) > 190 or not EMAIL_RE.fullmatch(email)): flash("E-mail invalide (facultatif).")
