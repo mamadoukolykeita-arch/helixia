@@ -144,6 +144,16 @@ def test_biometric_enroll_verify_and_login():
     }, content_type="multipart/form-data").status_code == 401
 
 
+def test_pages_exposent_un_jeton_csrf():
+    c, _ = new_user()
+    import re
+    for path in ('/', '/login', '/register', '/account'):
+        r = c.get(path)
+        assert r.status_code == 200
+        metas = re.findall(r'<meta name="csrf" content="([^"]+)"', r.get_data(as_text=True))
+        assert len(metas) == 1 and metas[0], f'jeton CSRF manquant sur {path}'
+
+
 def test_biometric_quick_login_without_identifier():
     """Connexion 1:N (Face ID / empreinte) sans saisir d'identifiant."""
     c, d = new_user()
