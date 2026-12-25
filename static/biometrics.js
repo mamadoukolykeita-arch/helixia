@@ -191,27 +191,22 @@
     status(mainStatus(), `${label(kind)} dans le cadre : ${camMode === 'login' ? 'Entrer' : (camMode === 'enroll' ? 'Enrôler' : 'Vérifier')}.`, true);
   }
 
-  // Ne garder que la zone du cadre de guidage (crêtes / visage cadrés)
+  // Visage : image complète (Haar recadre côté serveur, cohérent avec une photo importée).
+  // Empreinte : ne garder que la zone du cercle de guidage pour isoler les crêtes.
   function cropToGuide(v, kind) {
-    const rect = v.getBoundingClientRect();
     const vw = v.videoWidth, vh = v.videoHeight;
+    if (kind === 'face') return { x: 0, y: 0, w: vw, h: vh };
+    const rect = v.getBoundingClientRect();
     if (!rect.width || !rect.height) return { x: 0, y: 0, w: vw, h: vh };
     const boxRatio = rect.width / rect.height, vidRatio = vw / vh;
     let visW = vw, visH = vh, offX = 0, offY = 0;
     if (vidRatio > boxRatio) { visW = vh * boxRatio; offX = (vw - visW) / 2; }
     else { visH = vw / boxRatio; offY = (vh - visH) / 2; }
     const scale = visW / rect.width;
-    const gw = rect.width * (kind === 'face' ? 0.52 : 0.58);
-    const gh = kind === 'face' ? rect.height * 0.66 : gw;
-    let x = offX + (rect.width - gw) / 2 * scale;
-    let y = offY + (rect.height - gh) / 2 * scale;
-    let w = gw * scale, h = gh * scale;
-    if (kind === 'face') {
-      const mx = w * 0.15, my = h * 0.15;
-      x -= mx; y -= my; w += 2 * mx; h += 2 * my;
-    }
-    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
-    w = Math.min(vw - x, Math.round(w)); h = Math.min(vh - y, Math.round(h));
+    const gw = rect.width * 0.58;
+    const x = Math.max(0, Math.round(offX + (rect.width - gw) / 2 * scale));
+    const y = Math.max(0, Math.round(offY + (rect.height - gw) / 2 * scale));
+    const w = Math.min(vw - x, Math.round(gw * scale)), h = Math.min(vh - y, Math.round(gw * scale));
     return { x, y, w, h };
   }
   function captureCamera(mode) {
