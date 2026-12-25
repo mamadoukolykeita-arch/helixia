@@ -164,18 +164,23 @@
     bEnroll.textContent = camMode === 'login' ? 'Entrer' : 'Enrôler';
     bEnroll.hidden = camMode === 'verify';
     bVerify.hidden = camMode !== 'verify';
-    status($('bioCamMsg'), '');
+    status($('bioCamMsg'), 'Ouverture caméra…');
+    sheet.hidden = false;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       cameraUnavailable('Caméra indisponible ici. Ouvre Helixia dans Safari ou touche Photo.');
       return;
     }
+    const camPromise = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: kind === 'face' ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: kind === 'face' ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
-        audio: false
-      });
+      stream = await Promise.race([camPromise, new Promise((_, rej) =>
+        setTimeout(() => rej(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), 8000))]);
     } catch (e) {
-      const why = e && e.name === 'NotAllowedError' ? 'Accès caméra refusé' : 'Caméra inaccessible';
+      camPromise.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
+      const why = e && e.name === 'NotAllowedError' ? 'Accès caméra refusé'
+        : (e && e.name === 'TimeoutError' ? 'Caméra non disponible' : 'Caméra inaccessible');
       cameraUnavailable(`${why}. Autorise la caméra ou touche Photo.`);
       return;
     }
