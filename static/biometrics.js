@@ -94,8 +94,31 @@
     };
   });
 
-  // Capture caméra avec cadre de guidage (visage / empreinte)
-  let stream = null, camKind = null;
+  // Feuille caméra partagée (connexion + biométrie)
+  const mainStatus = () => $('bioLoginStatus') || $('bioStatus');
+  let stream = null, camKind = null, camMode = null;
+
+  function ensureCamSheet() {
+    if ($('bioCamSheet')) return;
+    const sheet = document.createElement('div');
+    sheet.id = 'bioCamSheet'; sheet.className = 'cam-sheet'; sheet.hidden = true;
+    sheet.innerHTML = '<div class="cam-box"><div class="cam-view">' +
+      '<video id="bioCamVideo" autoplay playsinline muted></video>' +
+      '<div id="bioCamGuide" class="cam-guide" aria-hidden="true"></div>' +
+      '<button class="icon-btn cam-close" id="bioCamClose" type="button" aria-label="Fermer">✕</button>' +
+      '</div><p id="bioCamMsg" class="status-line" role="status" aria-live="polite"></p>' +
+      '<div class="cam-actions">' +
+      '<button class="btn s" id="bioCamEnroll" type="button">Enrôler</button>' +
+      '<button class="btn" id="bioCamVerify" type="button">Vérifier</button>' +
+      '<button class="btn s" id="bioCamFile" type="button">Photo</button>' +
+      '</div></div>';
+    document.body.appendChild(sheet);
+    $('bioCamClose').onclick = stopCamera;
+    $('bioCamEnroll').onclick = () => captureCamera(camMode);
+    $('bioCamVerify').onclick = () => captureCamera('verify');
+    $('bioCamFile').onclick = fallbackFile;
+  }
+
   function stopCamera() {
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null; camKind = null;
@@ -103,11 +126,47 @@
     const sheet = $('bioCamSheet'); if (sheet) sheet.hidden = true;
     const guide = $('bioCamGuide'); if (guide) guide.className = 'cam-guide';
   }
-  async function startCamera(kind) {
+
+  function cameraUnavailable(msg) {
+    status($('bioCamMsg'), msg, false, true);
+    status(mainStatus(), msg, false, false);
+    $('bioCamEnroll').hidden = true;
+    $('bioCamVerify').hidden = true;
+    $('bioCamSheet').hidden = false;
+  }
+
+  function fallbackFile() {
+    const kind = camKind, mode = camMode;
     stopCamera();
+    if (!kind) return;
+    if (mode === 'login') {
+      const inp = $(kind === 'face' ? 'quickFaceFile' : 'quickFpFile');
+      if (!inp) return;
+      inp.onchange = () => {
+        const f = inp.files && inp.files[0]; inp.value = '';
+        if (f) loginWithFile(kind, f);
+      };
+      inp.click();
+    } else {
+      const inp = $(mode === 'enroll'
+        ? (kind === 'face' ? 'bioEnrollFace' : 'bioEnrollFingerprint')
+        : (kind === 'face' ? 'bioVerifyFace' : 'bioVerifyFingerprint'));
+      if (inp) inp.click();
+    }
+  }
+
+  async function startCamera(kind, mode) {
+    stopCamera();
+    ensureCamSheet();
+    camMode = mode || 'enroll';
     const v = $('bioCamVideo'), sheet = $('bioCamSheet'), guide = $('bioCamGuide');
-    if (!v || !sheet || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      status($('bioStatus'), 'Caméra indisponible : utilise Enrôler / Vérifier.', false, true);
+    const bEnroll = $('bioCamEnroll'), bVerify = $('bioCamVerify');
+    bEnroll.textContent = camMode === 'login' ? 'Entrer' : 'Enrôler';
+    bEnroll.hidden = camMode === 'verify';
+    bVerify.hidden = camMode !== 'verify';
+    status($('bioCamMsg'), '');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      cameraUnavailable('Caméra indisponible ici. Ouvre Helixia dans Safari ou touche Photo.');
       return;
     }
     try {
@@ -116,15 +175,17 @@
         audio: false
       });
     } catch (e) {
-      status($('bioStatus'), 'Caméra indisponible : utilise un fichier image.', false, true);
+      const why = e && e.name === 'NotAllowedError' ? 'Accès caméra refusé' : 'Caméra inaccessible';
+      cameraUnavailable(`${why}. Autorise la caméra ou touche Photo.`);
       return;
     }
     camKind = kind;
     v.srcObject = stream; sheet.hidden = false;
     guide.className = 'cam-guide ' + (kind === 'face' ? 'face' : 'fingerprint');
     try { await v.play(); } catch {}
-    status($('bioStatus'), `${label(kind)} dans le cadre : Enrôler ou Vérifier.`, true);
+    status(mainStatus(), `${label(kind)} dans le cadre : ${camMode === 'login' ? 'Entrer' : (camMode === 'enroll' ? 'Enrôler' : 'Vérifier')}.`, true);
   }
+
   // Ne garder que la zone du cadre de guidage (crêtes / visage cadrés)
   function cropToGuide(v, kind) {
     const rect = v.getBoundingClientRect();
@@ -160,17 +221,24 @@
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const kind = camKind;
     stopCamera();
-    action(kind, mode, new File([bytes], 'capture.png', { type: 'image/png' }));
+    const file = new File([bytes], 'capture.png', { type: 'image/png' });
+    if (mode === 'login') loginWithFile(kind, file);
+    else action(kind, mode, file);
   }
   const camFace = $('bioCamFace'), camFp = $('bioCamFingerprint');
-  if (camFace) camFace.onclick = () => startCamera('face');
-  if (camFp) camFp.onclick = () => startCamera('fingerprint');
-  const camClose = $('bioCamClose');
-  if (camClose) camClose.onclick = stopCamera;
-  const camEnroll = $('bioCamEnroll'), camVerify = $('bioCamVerify');
-  if (camEnroll) camEnroll.onclick = () => captureCamera('enroll');
-  if (camVerify) camVerify.onclick = () => captureCamera('verify');
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && camKind) stopCamera(); });
+  if (camFace) camFace.onclick = () => startCamera('face', 'enroll');
+  if (camFp) camFp.onclick = () => startCamera('fingerprint', 'enroll');
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('bioCamSheet') && !$('bioCamSheet').hidden) stopCamera();
+  });
+
+  async function loginWithFile(kind, file) {
+    const st = $('bioLoginStatus');
+    status(st, 'Vérification…');
+    const fd = new FormData(); fd.append('kind', kind); fd.append('image', file);
+    try { await send('/api/biometrics/login', fd); window.location.href = '/'; }
+    catch (err) { status(st, err.message, false, true); }
+  }
 
   // Connexion par biométrie (page de connexion)
   const form = $('bioLoginForm');
@@ -184,24 +252,9 @@
     } catch (err) { status(st, err.message, false, true); }
   };
 
-  // Accès direct : Visage / Empreinte en un geste (1:N, sans identifiant)
+  // Accès direct : Visage / Empreinte en un geste → caméra (1:N, sans identifiant)
   document.querySelectorAll('[data-quick]').forEach(btn => {
-    btn.onclick = () => {
-      const kind = btn.dataset.quick;
-      const inp = $(kind === 'face' ? 'quickFaceFile' : 'quickFpFile');
-      if (!inp) return;
-      inp.onchange = async () => {
-        const f = inp.files && inp.files[0];
-        if (!f) return;
-        inp.value = '';
-        const st = $('bioLoginStatus');
-        status(st, 'Vérification…');
-        const fd = new FormData(); fd.append('kind', kind); fd.append('image', f);
-        try { await send('/api/biometrics/login', fd); window.location.href = '/'; }
-        catch (err) { status(st, err.message, false, true); }
-      };
-      inp.click();
-    };
+    btn.onclick = () => startCamera(btn.dataset.quick, 'login');
   });
 
   if ($('bioStatus')) loadStatus();

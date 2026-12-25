@@ -160,6 +160,16 @@ def test_biometric_enroll_verify_and_login():
     }, content_type="multipart/form-data").status_code == 401
 
 
+def test_biometrie_ouvre_la_camera_avant_le_fichier():
+    js = open("static/biometrics.js", encoding="utf-8").read()
+    css = open("static/style.css", encoding="utf-8").read()
+    assert "startCamera(btn.dataset.quick, 'login')" in js
+    assert "bioCamSheet" in js and "bioCamFile" in js and "cameraUnavailable" in js
+    assert "getUserMedia" in js
+    assert ".cam-sheet[hidden]{display:none}" in css
+    assert "id=\"bioCamSheet\"" not in open("templates/dashboard.html", encoding="utf-8").read()
+
+
 def test_pages_exposent_un_jeton_csrf():
     c, _ = new_user()
     import re
