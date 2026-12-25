@@ -20,6 +20,12 @@ Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (
 ## Parcours utilisateur
 - **Identité de la personne** : inscription et connexion par **téléphone, nom/prénom, âge, sexe, ville, quartier, adresse, pays** et identifiant `HLX-…` (l’e-mail est facultatif ; conservé uniquement pour la récupération du mot de passe). Les comptes existants reçoivent automatiquement un identifiant `HLX-…` et un nom.
 - **Biométrie OpenCV** : enrôlement, vérification et connexion par **visage** (Haar + descripteur LBP/DCT) ou **empreinte** (Zhang-Suen + minutiae/champ d’orientation), par fichier image ou capture caméra. Seul le **descripteur numérique** est enregistré, jamais l’image ; il est supprimable à tout moment.
+
+### Utiliser Visage / Empreinte
+1. Connecte-toi (téléphone / identifiant `HLX-…`) puis ouvre **Biométrie**.
+2. **Visage** : bouton caméra → place ton visage dans l’ovale, bien éclairé, face à l’objectif → **Enrôler** (ou choisis une photo nette avec « Enrôler »). Vérifie avec **Vérifier**.
+3. **Empreinte** : bouton caméra → pose le doigt à plat sur une surface contrastée, crêtes nettes, dans le cercle → **Enrôler** (ou importe une photo nette de l’empreinte). Vérifie avec **Vérifier**.
+4. Ensuite, sur **Connexion**, touche **Visage** ou **Empreinte** : la photo (caméra ou galerie) ouvre ta session sans identifiant ni mot de passe. Seuls les comptes ayant enrôlé ce type sont reconnus.
 - **QR & carte PNG** : génération/lecture de QR code STR (OpenCV + `qrcode`) et carte visuelle PNG d’une analyse.
 - **Mot de passe oublié** : lien à usage unique valable 30 min. Envoyé par e-mail si `SMTP_*` est configuré ; sans e-mail associé, un administrateur peut réinitialiser le mot de passe.
 - **Mon compte** : modification des informations personnelles et du mot de passe, suppression de l’historique, suppression du compte, export/confidentialité.
