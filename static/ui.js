@@ -129,6 +129,7 @@
     };
     inp.focus();
   }
+  window.HLX = {toast, confirm:confirmDialog, prompt:promptDialog, view, closeOverlay};
   if (paletteBtn && hasViews) paletteBtn.onclick = openPalette;
   if (!hasViews) return;
   document.addEventListener('keydown', e => {
@@ -140,5 +141,4 @@
     }
   });
 
-  window.HLX = {toast, confirm:confirmDialog, prompt:promptDialog, view, closeOverlay};
 })();
