@@ -937,8 +937,11 @@ def api_biometrics_login():
             db.session.commit(); log("échec connexion biométrique", u.id)
             return jsonify(error="Biométrie non reconnue."), 401
     else:  # identification 1:N (type Face ID / Touch ID, sans identifiant)
+        all_recs = Biometric.query.filter_by(kind=kind).all()
+        if not all_recs:
+            return jsonify(error="Aucun gabarit enrôlé. Connecte-toi puis ouvre Biométrie."), 401
         best_u, best_score, best_thr = None, -1.0, 0.0
-        for rec in Biometric.query.filter_by(kind=kind).all():
+        for rec in all_recs:
             u = db.session.get(User, rec.user_id)
             if not u or not u.is_active or (u.locked_until and u.locked_until > now):
                 continue

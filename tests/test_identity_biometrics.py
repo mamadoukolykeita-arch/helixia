@@ -174,6 +174,10 @@ def test_biometric_quick_login_without_identifier():
     """Connexion 1:N (Face ID / empreinte) sans saisir d'identifiant."""
     c, d = new_user()
     face = synthetic_face(seed=7)
+    none = c.post("/api/biometrics/login", data={
+        "kind": "face", "image": (io.BytesIO(face), "face.png")
+    }, content_type="multipart/form-data")
+    assert none.status_code == 401 and "Aucun gabarit" in none.get_json()["error"]
     r = c.post("/api/biometrics/enroll", data={"kind": "face", "image": (io.BytesIO(face), "face.png")},
                content_type="multipart/form-data")
     assert r.status_code == 200

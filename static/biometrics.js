@@ -11,10 +11,13 @@
     node.className = 'status-line' + (ok === true ? ' ok' : (ok === false ? ' err' : ''));
     if (toast && msg && ok !== undefined) UI.toast(msg, ok === true ? 'ok' : 'err');
   }
-  function badges(enrolled) {
+  function badges(enrolled, updated) {
     const bf = $('badgeFace'), bp = $('badgeFp'), dot = $('bioDot');
     if (bf) { bf.textContent = enrolled.face ? 'Enrôlé' : 'À enrôler'; bf.className = 'pill ' + (enrolled.face ? '' : 'muted'); }
     if (bp) { bp.textContent = enrolled.fingerprint ? 'Enrôlé' : 'À enrôler'; bp.className = 'pill ' + (enrolled.fingerprint ? '' : 'muted'); }
+    const df = $('dateFace'), dp = $('dateFp');
+    if (df) df.textContent = (updated && updated.face) ? updated.face : '';
+    if (dp) dp.textContent = (updated && updated.fingerprint) ? updated.fingerprint : '';
     if (dot) dot.hidden = !enrolled.face && !enrolled.fingerprint;
     const kb = $('kBio'); if (kb) kb.textContent = `${Number(enrolled.face) + Number(enrolled.fingerprint)}/2`;
   }
@@ -41,7 +44,7 @@
     if (!st) return;
     try {
       const d = await send('/api/biometrics', null, 'GET');
-      badges(d.enrolled || {});
+      badges(d.enrolled || {}, d.updated || {});
       const n = Number(d.enrolled?.face) + Number(d.enrolled?.fingerprint);
       status(st, n ? `${n} gabarit${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}` : 'Aucun gabarit.', true, false);
     } catch (e) { status(st, e.message, false); }
@@ -87,55 +90,59 @@
     };
   });
 
-  // Capture caméra (desktop / mobile)
-  let stream = null, camKind = null, camMode = null, capBtn = null;
+  // Capture caméra avec cadre de guidage (visage / empreinte)
+  let stream = null, camKind = null;
   function stopCamera() {
     if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null; camKind = null; camMode = null;
-    const v = $('bioCamVideo'); if (v) { v.hidden = true; v.srcObject = null; v.onclick = null; }
-    if (capBtn) { capBtn.remove(); capBtn = null; }
+    stream = null; camKind = null;
+    const v = $('bioCamVideo'); if (v) v.srcObject = null;
+    const sheet = $('bioCamSheet'); if (sheet) sheet.hidden = true;
+    const guide = $('bioCamGuide'); if (guide) guide.className = 'cam-guide';
   }
-  async function startCamera(kind, mode) {
+  async function startCamera(kind) {
     stopCamera();
-    const v = $('bioCamVideo');
-    if (!v || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      status($('bioStatus'), 'Caméra indisponible : importe une image.', false);
+    const v = $('bioCamVideo'), sheet = $('bioCamSheet'), guide = $('bioCamGuide');
+    if (!v || !sheet || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      status($('bioStatus'), 'Caméra indisponible : utilise Enrôler / Vérifier.', false, true);
       return;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: kind === 'face' ? 'user' : 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { facingMode: kind === 'face' ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
         audio: false
       });
     } catch (e) {
-      status($('bioStatus'), 'Accès caméra refusé : importe une image.', false);
+      status($('bioStatus'), 'Caméra indisponible : utilise un fichier image.', false, true);
       return;
     }
-    camKind = kind; camMode = mode;
-    v.srcObject = stream; v.hidden = false;
-    await v.play();
-    capBtn = document.createElement('button');
-    capBtn.type = 'button'; capBtn.className = 'btn s';
-    capBtn.textContent = `Capturer (${label(kind)} — ${mode === 'enroll' ? 'enrôler' : 'vérifier'})`;
-    capBtn.onclick = captureCamera;
-    v.after(capBtn);
-    status($('bioStatus'), 'Cadre prêt : clique sur Capturer.', true);
+    camKind = kind;
+    v.srcObject = stream; sheet.hidden = false;
+    guide.className = 'cam-guide ' + (kind === 'face' ? 'face' : 'fingerprint');
+    try { await v.play(); } catch {}
+    status($('bioStatus'), `${label(kind)} dans le cadre : Enrôler ou Vérifier.`, true);
   }
-  function captureCamera() {
+  function captureCamera(mode) {
     const v = $('bioCamVideo');
     if (!v || !v.videoWidth || !camKind) return;
     const canvas = document.createElement('canvas');
     canvas.width = v.videoWidth; canvas.height = v.videoHeight;
     canvas.getContext('2d').drawImage(v, 0, 0);
-    const kind = camKind, mode = camMode;
-    canvas.toBlob(blob => {
-      stopCamera();
-      if (blob) action(kind, mode, new File([blob], 'capture.png', { type: 'image/png' }));
-    }, 'image/png');
+    const bin = atob(canvas.toDataURL('image/png').split(',')[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const kind = camKind;
+    stopCamera();
+    action(kind, mode, new File([bytes], 'capture.png', { type: 'image/png' }));
   }
   const camFace = $('bioCamFace'), camFp = $('bioCamFingerprint');
-  if (camFace) camFace.onclick = () => startCamera('face', 'enroll');
-  if (camFp) camFp.onclick = () => startCamera('fingerprint', 'enroll');
+  if (camFace) camFace.onclick = () => startCamera('face');
+  if (camFp) camFp.onclick = () => startCamera('fingerprint');
+  const camClose = $('bioCamClose');
+  if (camClose) camClose.onclick = stopCamera;
+  const camEnroll = $('bioCamEnroll'), camVerify = $('bioCamVerify');
+  if (camEnroll) camEnroll.onclick = () => captureCamera('enroll');
+  if (camVerify) camVerify.onclick = () => captureCamera('verify');
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && camKind) stopCamera(); });
 
   // Connexion par biométrie (page de connexion)
   const form = $('bioLoginForm');

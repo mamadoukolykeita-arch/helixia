@@ -121,15 +121,29 @@
     <div class="view-head"><div><h2>Biométrie</h2></div><span id="bioStatus" class="status-line" role="status" aria-live="polite"></span></div>
     <div class="bio-grid">
       <div class="bio-tile">
-        <div class="bio-top"><div class="scan-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><path d="M9 10v.01M15 10v.01M9.5 14a4 4 0 0 0 5 0"/></svg></div><div><h3>Visage</h3><span class="pill muted" id="badgeFace">—</span></div></div>
+        <div class="bio-top"><div class="scan-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><path d="M9 10v.01M15 10v.01M9.5 14a4 4 0 0 0 5 0"/></svg></div><div><h3>Visage</h3><div class="bio-badges"><span class="pill muted" id="badgeFace">—</span><small class="mu" id="dateFace"></small></div></div></div>
+        <p class="bio-hint">Face de face, bien éclairée</p>
         <div class="bio-actions"><label class="btn s">Enrôler<input type="file" id="bioEnrollFace" accept="image/*" hidden></label><label class="btn s">Vérifier<input type="file" id="bioVerifyFace" accept="image/*" hidden></label><button class="icon-btn" id="bioCamFace" type="button" title="Caméra" aria-label="Caméra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button><button class="icon-btn danger" data-bio-del="face" type="button" title="Supprimer" aria-label="Supprimer">✕</button></div>
       </div>
       <div class="bio-tile">
-        <div class="bio-top"><div class="scan-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 4a8 8 0 0 0-8 8v3M20 12a8 8 0 0 0-3-6.2M6.5 19a8 8 0 0 0 11.5-3M9.5 12a2.5 2.5 0 0 1 5 0c0 3-1 5-1.5 7M12 12v3M7.5 15.5c.3-2 1-3.6 1-5.5M16.5 13c0 2.2-.4 4-1 5.6"/></svg></div><div><h3>Empreinte</h3><span class="pill muted" id="badgeFp">—</span></div></div>
+        <div class="bio-top"><div class="scan-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 4a8 8 0 0 0-8 8v3M20 12a8 8 0 0 0-3-6.2M6.5 19a8 8 0 0 0 11.5-3M9.5 12a2.5 2.5 0 0 1 5 0c0 3-1 5-1.5 7M12 12v3M7.5 15.5c.3-2 1-3.6 1-5.5M16.5 13c0 2.2-.4 4-1 5.6"/></svg></div><div><h3>Empreinte</h3><div class="bio-badges"><span class="pill muted" id="badgeFp">—</span><small class="mu" id="dateFp"></small></div></div></div>
+        <p class="bio-hint">Crêtes nettes, cadrées, à plat</p>
         <div class="bio-actions"><label class="btn s">Enrôler<input type="file" id="bioEnrollFingerprint" accept="image/*" hidden></label><label class="btn s">Vérifier<input type="file" id="bioVerifyFingerprint" accept="image/*" hidden></label><button class="icon-btn" id="bioCamFingerprint" type="button" title="Caméra" aria-label="Caméra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button><button class="icon-btn danger" data-bio-del="fingerprint" type="button" title="Supprimer" aria-label="Supprimer">✕</button></div>
       </div>
     </div>
-    <video id="bioCamVideo" autoplay playsinline hidden></video>
+    <div id="bioCamSheet" class="cam-sheet" hidden>
+      <div class="cam-box">
+        <div class="cam-view">
+          <video id="bioCamVideo" autoplay playsinline></video>
+          <div id="bioCamGuide" class="cam-guide" aria-hidden="true"></div>
+          <button class="icon-btn cam-close" id="bioCamClose" type="button" aria-label="Fermer">✕</button>
+        </div>
+        <div class="cam-actions">
+          <button class="btn s" id="bioCamEnroll" type="button">Enrôler</button>
+          <button class="btn" id="bioCamVerify" type="button">Vérifier</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- INTELLIGENCE -->
