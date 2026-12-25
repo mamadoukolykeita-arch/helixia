@@ -21,7 +21,11 @@
   function view(name) {
     if (!titles[name] || !$('#view-' + name)) return;
     $$('.view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
-    $$('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+    $$('.nav-item[data-view]').forEach(b => {
+      const on = b.dataset.view === name;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
     const crumb = $('#crumb'); if (crumb) crumb.textContent = titles[name];
     if (location.hash !== '#' + name && window.history && window.history.replaceState) window.history.replaceState(null, '', '#' + name);
     window.dispatchEvent(new CustomEvent('hlx:view', {detail: name}));

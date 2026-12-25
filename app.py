@@ -906,29 +906,42 @@ def api_biometrics_delete(kind):
 def api_biometrics_login():
     ident = (request.form.get("identifier") or "").strip()
     kind, data = _biometric_kind(), _biometric_image()
-    u = find_user(ident)
-    if not u or not u.is_active:
-        log("échec connexion biométrique", u.id if u else None)
-        return jsonify(error="Identifiant ou biométrie non reconnu."), 401
     now = utcnow()
-    if u.locked_until and u.locked_until > now:
-        return jsonify(error="Compte temporairement verrouillé."), 401
-    rec = Biometric.query.filter_by(user_id=u.id, kind=kind).first()
-    if not rec:
-        return jsonify(error="Aucune biométrie enrôlée pour ce compte."), 401
     from cellid import biometrics
     try:
         desc, _ = biometrics.extract(kind, data)
-        res = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
     except ValueError as e:
         return jsonify(error=str(e)), 422
-    if not res["match"]:
-        u.failed_attempts += 1
-        if u.failed_attempts >= 5:
-            u.locked_until = now + timedelta(minutes=15); u.failed_attempts = 0
-        db.session.commit()
-        log("échec connexion biométrique", u.id)
-        return jsonify(error="Biométrie non reconnue."), 401
+    if ident:  # vérification 1:1 (identifiant fourni)
+        u = find_user(ident)
+        if not u or not u.is_active:
+            log("échec connexion biométrique", u.id if u else None)
+            return jsonify(error="Identifiant ou biométrie non reconnu."), 401
+        if u.locked_until and u.locked_until > now:
+            return jsonify(error="Compte temporairement verrouillé."), 401
+        rec = Biometric.query.filter_by(user_id=u.id, kind=kind).first()
+        if not rec:
+            return jsonify(error="Aucune biométrie enrôlée pour ce compte."), 401
+        res = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+        if not res["match"]:
+            u.failed_attempts += 1
+            if u.failed_attempts >= 5:
+                u.locked_until = now + timedelta(minutes=15); u.failed_attempts = 0
+            db.session.commit(); log("échec connexion biométrique", u.id)
+            return jsonify(error="Biométrie non reconnue."), 401
+    else:  # identification 1:N (type Face ID / Touch ID, sans identifiant)
+        best_u, best_score, best_thr = None, -1.0, 0.0
+        for rec in Biometric.query.filter_by(kind=kind).all():
+            u = db.session.get(User, rec.user_id)
+            if not u or not u.is_active or (u.locked_until and u.locked_until > now):
+                continue
+            r = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+            if r["match"] and r["score"] > best_score:
+                best_u, best_score, best_thr = u, r["score"], r["threshold"]
+        if not best_u:
+            log("échec connexion biométrique")
+            return jsonify(error="Biométrie non reconnue."), 401
+        u = best_u
     u.failed_attempts = 0; db.session.commit()
     session.clear(); session.permanent = True
     session["uid"] = u.id; session["pwv"] = u.pw_version

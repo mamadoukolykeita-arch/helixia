@@ -5,11 +5,11 @@
   const $ = id => document.getElementById(id);
   const UI = window.HLX || {toast:()=>{}, confirm:m=>Promise.resolve(confirm(m))};
 
-  function status(node, msg, ok) {
+  function status(node, msg, ok, toast) {
     if (!node) return;
     node.textContent = msg;
     node.className = 'status-line' + (ok === true ? ' ok' : (ok === false ? ' err' : ''));
-    if (msg && ok !== undefined) UI.toast(msg, ok === true ? 'ok' : 'err');
+    if (toast && msg && ok !== undefined) UI.toast(msg, ok === true ? 'ok' : 'err');
   }
   function badges(enrolled) {
     const bf = $('badgeFace'), bp = $('badgeFp'), dot = $('bioDot');
@@ -43,7 +43,7 @@
       const d = await send('/api/biometrics', null, 'GET');
       badges(d.enrolled || {});
       const n = Number(d.enrolled?.face) + Number(d.enrolled?.fingerprint);
-      status(st, n ? `${n} gabarit${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}` : '', true);
+      status(st, n ? `${n} gabarit${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}` : 'Aucun gabarit.', true, false);
     } catch (e) { status(st, e.message, false); }
   }
 
@@ -54,14 +54,14 @@
       const url = mode === 'enroll' ? '/api/biometrics/enroll' : '/api/biometrics/verify';
       const d = await send(url, imageFd(kind, file));
       if (mode === 'enroll') {
-        status(st, `${label(kind)} enrôlé.`, true);
+        status(st, `${label(kind)} enrôlé.`, true, true);
         loadStatus();
       } else {
         const pct = Math.round((d.score || 0) * 100);
         const seuil = Math.round((d.threshold || 0) * 100);
-        status(st, d.match ? `${label(kind)} reconnu (${pct} %).` : `${label(kind)} non reconnu (${pct} % / seuil ${seuil} %).`, !!d.match);
+        status(st, d.match ? `${label(kind)} reconnu (${pct} %).` : `${label(kind)} non reconnu (${pct} % / seuil ${seuil} %).`, !!d.match, true);
       }
-    } catch (e) { status(st, e.message, false); }
+    } catch (e) { status(st, e.message, false, true); }
   }
 
   [['bioEnrollFace', 'face', 'enroll'], ['bioVerifyFace', 'face', 'verify'],
@@ -81,9 +81,9 @@
       if (!await UI.confirm(`Supprimer le gabarit ${label(kind).toLowerCase()} ?`, 'Supprimer')) return;
       try {
         await send('/api/biometrics/' + kind, null, 'DELETE');
-        status($('bioStatus'), `${label(kind)} supprimé.`, true);
+        status($('bioStatus'), `${label(kind)} supprimé.`, true, true);
         loadStatus();
-      } catch (e) { status($('bioStatus'), e.message, false); }
+      } catch (e) { status($('bioStatus'), e.message, false, true); }
     };
   });
 
@@ -142,12 +142,32 @@
   if (form) form.onsubmit = async e => {
     e.preventDefault();
     const st = $('bioLoginStatus');
-    status(st, 'Vérification biométrique…');
+    status(st, 'Vérification…');
     try {
       await send('/api/biometrics/login', new FormData(form));
       window.location.href = '/';
-    } catch (err) { status(st, err.message, false); }
+    } catch (err) { status(st, err.message, false, true); }
   };
+
+  // Accès direct : Visage / Empreinte en un geste (1:N, sans identifiant)
+  document.querySelectorAll('[data-quick]').forEach(btn => {
+    btn.onclick = () => {
+      const kind = btn.dataset.quick;
+      const inp = $(kind === 'face' ? 'quickFaceFile' : 'quickFpFile');
+      if (!inp) return;
+      inp.onchange = async () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        inp.value = '';
+        const st = $('bioLoginStatus');
+        status(st, 'Vérification…');
+        const fd = new FormData(); fd.append('kind', kind); fd.append('image', f);
+        try { await send('/api/biometrics/login', fd); window.location.href = '/'; }
+        catch (err) { status(st, err.message, false, true); }
+      };
+      inp.click();
+    };
+  });
 
   if ($('bioStatus')) loadStatus();
 })();

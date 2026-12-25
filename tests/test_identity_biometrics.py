@@ -144,6 +144,31 @@ def test_biometric_enroll_verify_and_login():
     }, content_type="multipart/form-data").status_code == 401
 
 
+def test_biometric_quick_login_without_identifier():
+    """Connexion 1:N (Face ID / empreinte) sans saisir d'identifiant."""
+    c, d = new_user()
+    face = synthetic_face(seed=7)
+    r = c.post("/api/biometrics/enroll", data={"kind": "face", "image": (io.BytesIO(face), "face.png")},
+               content_type="multipart/form-data")
+    assert r.status_code == 200
+    c.post("/logout")
+    login = c.post("/api/biometrics/login", data={
+        "kind": "face", "image": (io.BytesIO(face), "face.png")
+    }, content_type="multipart/form-data")
+    assert login.status_code == 200 and login.get_json()["full_name"] == "Mamadou Keita"
+    assert c.get("/api/me").status_code == 200
+    c.post("/logout")
+    img = np.full((300, 300, 3), 210, np.uint8)
+    cv2.ellipse(img, (150, 150), (95, 110), 0, 0, 360, (200, 165, 135), -1)
+    for dx in (-42, 42):
+        cv2.ellipse(img, (150 + dx, 125), (16, 10), 0, 0, 360, (40, 35, 35), -1)
+        cv2.circle(img, (150 + dx, 125), 4, (20, 20, 20), -1)
+    cv2.ellipse(img, (150, 205), (34, 10), 0, 0, 360, (110, 60, 65), -1)
+    assert c.post("/api/biometrics/login", data={
+        "kind": "face", "image": (io.BytesIO(_png(img)), "face.png")
+    }, content_type="multipart/form-data").status_code == 401
+
+
 def test_opencv_qr_and_analysis_card():
     c, d = new_user()
     assert c.post("/login", data={"identifier": d["phone"], "password": d["password"]}).status_code == 302

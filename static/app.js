@@ -13,12 +13,19 @@ const downloadBlob = (blob, name) => {
 };
 const setBusy = (btn, busy, label) => {
   if (!btn) return;
-  if (!btn.dataset.label) btn.dataset.label = btn.textContent.trim();
-  btn.disabled = !!busy;
-  btn.setAttribute('aria-busy', busy ? 'true' : 'false');
-  btn.textContent = '';
-  if (busy) { const sp = el('span', 'spinner'); sp.setAttribute('aria-hidden','true'); btn.appendChild(sp); btn.appendChild(document.createTextNode(' ' + (label || 'Chargement…'))); }
-  else { btn.textContent = btn.dataset.label; }
+  if (busy) {
+    if (btn.dataset.html === undefined) btn.dataset.html = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = '';
+    const sp = el('span', 'spinner'); sp.setAttribute('aria-hidden', 'true');
+    btn.appendChild(sp);
+    if (label) btn.appendChild(document.createTextNode(' ' + label));
+  } else {
+    if (btn.dataset.html !== undefined) btn.innerHTML = btn.dataset.html;
+    btn.disabled = false;
+    btn.setAttribute('aria-busy', 'false');
+  }
 };
 async function api(url, opts = {}) {
   const headers = Object.assign({}, opts.headers || {});
@@ -55,17 +62,25 @@ function renderAnalysis(d, opts={}) {
   if (card) { card.hidden = !d.id; card.href = d.id ? ('/api/analysis/' + d.id + '/card.png') : '#'; }
   const shareBtn = $('#shareReport');
   if (shareBtn) { shareBtn.hidden = !d.id; shareBtn.dataset.id = d.id || ''; }
-  const title = opts.fromHistory ? `Analyse #${d.id} — ${d.date || ''}` : null;
-  if (title) o.appendChild(el('p','mu small', title));
-  const vClass = /exclusion|différent/i.test(d.verdict) ? 'verdict bad' : (/mosaï|partiel|faible/i.test(d.verdict) ? 'verdict warn' : 'verdict');
-  const v = el('div', vClass); v.appendChild(el('b', '', d.verdict)); o.appendChild(v);
   const c = d.counts || {};
+  const pct = Math.round((Number(c.identical ?? 0) / 13) * 100);
+  const bad = /exclusion|différent/i.test(d.verdict);
+  const warn = /mosaï|partiel|faible/i.test(d.verdict);
+  const hero = el('div', 'res-hero');
+  const ring = el('div', 'score-ring' + (bad ? ' bad' : warn ? ' warn' : ''));
+  ring.style.setProperty('--pct', pct + '%');
+  ring.appendChild(el('b', '', `${c.identical ?? 0}/13`));
+  const v = el('div', 'verdict' + (bad ? ' bad' : warn ? ' warn' : ''));
+  if (opts.fromHistory) v.appendChild(el('small', 'mu small', `#${d.id} · ${d.date || ''}`));
+  v.appendChild(el('b', '', d.verdict));
+  hero.append(ring, v);
+  o.appendChild(hero);
   const kp = el('div','kpis');
   const addKpi = (val, label) => { const k=el('div','kpi-mini',''); k.appendChild(el('b','',val)); k.appendChild(el('span','',label)); kp.appendChild(k); };
-  addKpi(`${c.identical ?? 0}/13`, 'Identiques');
   addKpi(String(d.log10_lr ?? '—'), 'log10 LR');
   addKpi(fmtP(d.p_value), 'p-valeur');
-  addKpi(String(d.anomaly ?? '—'), 'Anomalie /100');
+  addKpi(String(d.anomaly ?? '—'), 'Anomalie');
+  addKpi(`${c.discordant ?? 0}`, 'Discordants');
   o.appendChild(kp);
   if (d.rows && d.rows.length) {
     const strip = el('div','locus-strip');
@@ -77,18 +92,22 @@ function renderAnalysis(d, opts={}) {
     });
     o.appendChild(strip);
   }
-  if (d.ml) o.appendChild(el('p','small mu', `Forêt aléatoire : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+  const fold = el('details','tech-fold');
+  fold.appendChild(el('summary','','Détails'));
+  const body = el('div','tech-body');
+  if (d.ml) body.appendChild(el('p','small mu', `Forêt aléatoire : ${Object.entries(d.ml).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
   if (d.ml_models) {
-    if (d.ml_models.decision_tree) o.appendChild(el('p','small mu', `Arbre de décision : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
-    if (d.ml_models.linear_regression) o.appendChild(el('p','small mu', `Anomalie prédite : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
+    if (d.ml_models.decision_tree) body.appendChild(el('p','small mu', `Arbre de décision : ${Object.entries(d.ml_models.decision_tree).map(([k,p])=>k+' '+Math.round(p*100)+' %').join(' · ')}`));
+    if (d.ml_models.linear_regression) body.appendChild(el('p','small mu', `Anomalie prédite : ${d.ml_models.linear_regression.anomaly_score_pred} / 100`));
   }
-  const ha = d.hash_a || '—', hb = d.hash_b || '—';
-  o.appendChild(el('p', 'hash-line', `SHA-256 · A ${ha} · B ${hb}`));
-  const t = $('#tbl'); t.textContent = '';
+  body.appendChild(el('p', 'hash-line', `SHA-256 · A ${d.hash_a || '—'} · B ${d.hash_b || '—'}`));
+  const t = el('table'); t.id = 'tbl';
   if (d.rows && d.rows.length) {
     const hr = el('tr'); ['Locus', 'A', 'B', 'Statut', 'LR'].forEach(x => hr.appendChild(el('th', '', x))); t.appendChild(hr);
     d.rows.forEach(w => { const tr = el('tr'); [w.locus, w.a ? w.a.join('/') : '—', w.b ? w.b.join('/') : '—', w.status, w.lr >= 1000 ? w.lr.toExponential(1) : Number(w.lr).toFixed(3)].forEach(x => tr.appendChild(el('td', '', x))); t.appendChild(tr); });
   }
+  const wrap = el('div','scroll'); wrap.appendChild(t); body.appendChild(wrap);
+  fold.appendChild(body); o.appendChild(fold);
   return outCard;
 }
 
@@ -121,7 +140,7 @@ async function loadHistory(page) {
       cb.onchange = () => { const checked=[...document.querySelectorAll('.cmp-check:checked')]; if(checked.length>2){ cb.checked=false; statusBox($('#exportStatus'),'Choisis 2 analyses maximum pour comparer.','mu'); } };
       const left = el('button', 'hist-link'); left.type='button';
       left.textContent = `${a.date} · ${a.verdict} · log10 LR ${a.lr}`;
-      left.onclick = () => openAnalysis(a.id);
+      left.onclick = () => { if (UI && UI.view) UI.view('analyse'); openAnalysis(a.id); };
       leftWrap.appendChild(cb); leftWrap.appendChild(left);
       line.appendChild(leftWrap);
       const actions = el('span','hist-actions');
@@ -398,13 +417,13 @@ async function refreshHome() {
     ]);
     if (total) total.textContent = h.total ?? 0;
     if (match && c) match.textContent = c.total ?? 0;
-    if (bio && bio.enrolled) {
-      const n = Number(bio.enrolled.face) + Number(bio.enrolled.fingerprint);
+    if (b && b.enrolled) {
+      const n = Number(b.enrolled.face) + Number(b.enrolled.fingerprint);
       if (bio) bio.textContent = `${n}/2`;
       const dot = $('#bioDot'); if (dot) dot.hidden = n === 0;
       const bf = $('#badgeFace'), bp = $('#badgeFp');
-      if (bf) { bf.textContent = bio.enrolled.face ? 'Enrôlé' : 'À enrôler'; bf.className = 'pill ' + (bio.enrolled.face ? '' : 'muted'); }
-      if (bp) { bp.textContent = bio.enrolled.fingerprint ? 'Enrôlé' : 'À enrôler'; bp.className = 'pill ' + (bio.enrolled.fingerprint ? '' : 'muted'); }
+      if (bf) { bf.textContent = b.enrolled.face ? 'Enrôlé' : 'À enrôler'; bf.className = 'pill ' + (b.enrolled.face ? '' : 'muted'); }
+      if (bp) { bp.textContent = b.enrolled.fingerprint ? 'Enrôlé' : 'À enrôler'; bp.className = 'pill ' + (b.enrolled.fingerprint ? '' : 'muted'); }
     }
     if (recent) {
       recent.textContent = '';
