@@ -16,6 +16,8 @@ from sklearn.metrics import (
 from . import engine
 
 KINDS = ["same", "mosaic", "diff", "poor"]
+# La parenté ('relative') est un scénario pédagogique du moteur, volontairement hors
+# du classifieur 4 classes : le LR du moteur ne quantifie pas la parenté.
 MODEL = Path(__file__).resolve().parent.parent / "models" / "scenario_models.joblib"
 LEGACY_MODEL = Path(__file__).resolve().parent.parent / "models" / "scenario_rf.joblib"
 _model = None

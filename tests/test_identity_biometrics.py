@@ -256,3 +256,73 @@ def test_camera_guide_et_reprise_apres_refus():
     js = open("static/biometrics.js", encoding="utf-8").read()
     assert "bioCamRetry" in js and "permissionHelp" in js and "openWithConstraints" in js
     assert "isSecureContext" in js and "startCamera(btn.dataset.quick, 'login')" in js
+
+
+def test_session_longue_et_jeton_csrf_rafraichi():
+    from datetime import timedelta
+    assert a.config["PERMANENT_SESSION_LIFETIME"] >= timedelta(hours=8)
+    assert a.config["WTF_CSRF_TIME_LIMIT"] is None
+    c, _ = new_user()
+    r = c.get("/api/me")
+    assert r.status_code == 200 and len(r.headers.get("X-CSRF-Token", "")) > 20
+
+
+def test_scenario_apparente_et_frequences_documentees():
+    from cellid import engine
+    c, _ = new_user()
+    sets = c.get("/api/freq-sets").get_json()["sets"]
+    assert all(s.get("description") for s in sets)
+    s = c.post("/api/scenario", json={"kind": "relative"}).get_json()
+    r = c.post("/api/analyze", json=s).get_json()
+    assert r["counts"]["partial"] >= 11 and r["counts"]["discordant"] == 0
+    assert "parenté" in r["verdict"].lower()
+    assert len(r["fingerprint"]) == 64
+    A, B = engine.scenario("relative", __import__("random").Random(5))
+    assert all(len(set(A[k]) & set(B[k])) == 1 for k in engine.L)
+
+
+def test_performance_biometrique_far_frr():
+    from cellid import biometrics
+    c, _ = new_user()
+    r = c.get("/api/biometrics/performance")
+    assert r.status_code == 200
+    d = r.get_json()
+    for kind in ("face", "fingerprint"):
+        k = d["kinds"][kind]
+        assert 0 <= k["far"] <= 1 and 0 <= k["frr"] <= 1 and 0 <= k["eer"] <= 1
+        assert 0.5 <= k["threshold"] <= 0.99 and k["pairs"]["genuine"] >= 10
+        assert "synthétiques" in k["note"]
+        assert k["active_threshold"] == biometrics.DEFAULT_THRESHOLDS[kind]
+
+
+def test_qr_rapport_lie_au_pdf_avec_empreinte():
+    from cellid.report import fingerprint
+    c, _ = new_user()
+    r = c.post("/api/analyze", json={"a": SAMPLE, "b": SAMPLE}).get_json()
+    d = c.post(f"/api/report/{r['id']}/share", json={}).get_json()
+    assert d["qr"].startswith("data:image/png;base64,")
+    assert d["fingerprint"] == r["fingerprint"] and len(d["fingerprint"]) == 64
+    assert d["url"].endswith("?inline=1")
+    token = d["url"].split("/share/report/")[1].split("?")[0]
+    pdf = c.get(f"/share/report/{token}?inline=1")
+    assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"
+    assert "inline" in pdf.headers.get("Content-Disposition", "")
+    with a.app_context():
+        rec = appmod.db.session.get(appmod.Analysis, r["id"])
+        assert fingerprint(rec) == r["fingerprint"]
+
+
+def test_p0_p2_interface_presente():
+    html = open("templates/dashboard.html", encoding="utf-8").read()
+    appjs = open("static/app.js", encoding="utf-8").read()
+    biojs = open("static/biometrics.js", encoding="utf-8").read()
+    uijs = open("static/ui.js", encoding="utf-8").read()
+    css = open("static/style.css", encoding="utf-8").read()
+    for needle in ('id="testCamBtn"', 'id="tryExampleBtn"', 'id="showGuideBtn"',
+                   'id="bioPerfBody"', 'data-sc="relative"', 'Nouvelle analyse'):
+        assert needle in html, needle
+    for needle in ('Comment lire ce résultat', 'Démonstration pédagogique', 'runExample', 'shareDialog', 'loadBioPerformance'):
+        assert needle in appjs or needle in uijs, needle
+    assert 'measureQuality' in biojs and 'camMode === \'test\'' in biojs
+    assert 'onboardKey' in uijs and "helixia-v20" in open("static/sw.js", encoding="utf-8").read()
+    assert "min-height:44px" in css

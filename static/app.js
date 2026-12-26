@@ -1,11 +1,31 @@
-const csrfMeta = document.querySelector('meta[name=csrf]');
-const csrf = csrfMeta ? csrfMeta.content : '';
+const csrfToken = () => (document.querySelector('meta[name=csrf]') || {}).content || '';
 const UI = window.HLX || {toast:()=>{}, confirm:(m)=>Promise.resolve(confirm(m)), prompt:(m,v)=>Promise.resolve(prompt(m,v))};
 const $ = s => document.querySelector(s);
 const copyText = async (txt) => { try { await navigator.clipboard.writeText(txt); UI.toast('Copié.', 'ok'); } catch { UI.toast('Copie impossible.', 'err'); } };
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const statusBox = (node, msg, kind='mu') => { if (!node) return; node.className = (node.id === 'bioStatus' ? 'mu ' : '') + kind; node.textContent = msg; };
 const fmtP = p => typeof p === 'number' ? (p < 0.001 ? '< 0,001' : p.toFixed(3).replace('.', ',')) : '—';
+const statusFr = s => s === 'identical' ? 'identique' : s === 'partial' ? 'partiel' : s === 'discordant' ? 'discordant' : 'manquant';
+const verdictPlain = v => {
+  if (/Exclusion/i.test(v)) return 'Les deux profils ne correspondent pas : trop de loci sont discordants.';
+  if (/forte/i.test(v)) return 'Les deux profils correspondent sur presque tous les loci.';
+  if (/parenté/i.test(v)) return 'Un allèle est partagé à chaque locus : piste de parenté (non quantifiée par ce modèle).';
+  if (/compatible/i.test(v)) return 'Les profils sont compatibles, mais le résultat reste à confirmer.';
+  return 'Données insuffisantes ou ambiguës : vérifie la saisie ou ajoute des loci.';
+};
+const lrPlain = x => {
+  const lr = Number(x);
+  if (!isFinite(lr)) return 'Rapport de vraisemblance non disponible.';
+  if (lr < 0) return `Rapport négatif (${lr.toFixed(1)}) : les données penchent plutôt vers deux origines distinctes.`;
+  const approx = lr >= 3 ? ` (≈ ${new Intl.NumberFormat('fr-FR', {notation:'compact', maximumFractionDigits:1}).format(Math.pow(10, lr))})` : '';
+  return `B est ≈ 10^${lr.toFixed(1)} fois plus probable si A et B viennent de la même personne que de deux personnes au hasard${approx}.`;
+};
+const pPlain = (p, identical) => {
+  const val = Number(p);
+  if (!isFinite(val)) return 'Probabilité non disponible.';
+  const pct = val < 0.001 ? 'moins de 0,1 %' : (val * 100).toFixed(1).replace('.', ',') + ' %';
+  return `Sur 3 000 profils tirés au hasard, obtenir au moins ${identical} loci identiques arrive dans ${pct} des cas : plus c’est petit, plus la concordance est rare par hasard.`;
+};
 const downloadBlob = (blob, name) => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -29,7 +49,7 @@ const setBusy = (btn, busy, label) => {
 };
 async function api(url, opts = {}) {
   const headers = Object.assign({}, opts.headers || {});
-  if (opts.method && opts.method !== 'GET') headers['X-CSRFToken'] = csrf;
+  if (opts.method && opts.method !== 'GET') headers['X-CSRFToken'] = csrfToken();
   if (opts.body && !(opts.body instanceof FormData) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   let r;
   try { r = await fetch(url, Object.assign({}, opts, { headers })); }
@@ -86,12 +106,32 @@ function renderAnalysis(d, opts={}) {
     const strip = el('div','locus-strip');
     d.rows.forEach(w => {
       const cell = el('div','locus-cell' + (w.status === 'identical' ? ' same' : /discord|diff/i.test(w.status||'') ? ' diff' : ' warn'));
+      cell.title = `${w.locus} : ${statusFr(w.status)}`;
       cell.appendChild(el('small','',w.locus));
       cell.appendChild(el('b','', w.a ? w.a.join('/') : '—'));
       strip.appendChild(cell);
     });
     o.appendChild(strip);
   }
+  const read = el('div', 'read-box');
+  read.appendChild(el('h4', '', 'Comment lire ce résultat'));
+  const legend = el('div', 'legend');
+  [['same', 'Vert : locus identique'], ['warn', 'Orange : partiel ou manquant'], ['diff', 'Rouge : discordant']].forEach(([cls, txt]) => {
+    const s = el('span', 'legend-item'); s.appendChild(el('i', 'dot ' + cls)); s.appendChild(document.createTextNode(txt)); legend.appendChild(s);
+  });
+  read.appendChild(legend);
+  [verdictPlain(d.verdict), lrPlain(d.log10_lr), pPlain(d.p_value, c.identical ?? 0),
+   `Indice d’anomalie : ${d.anomaly ?? '—'}/100 — signaux inhabituels (allèles en plus, crêtes manquantes, discordances).`
+  ].forEach(txt => read.appendChild(el('p', 'read-line', txt)));
+  const note = el('p', 'pedagogic-note', 'Démonstration pédagogique · fréquences alléliques synthétiques · parenté non quantifiée · résultat non probant juridiquement.');
+  read.appendChild(note);
+  if (d.fingerprint) read.appendChild(el('p', 'hash-line', 'Empreinte SHA-256 du rapport : ' + d.fingerprint));
+  if (d.id) {
+    const qrBtn = el('button', 'btn s', 'QR & lien du rapport');
+    qrBtn.type = 'button'; qrBtn.onclick = () => $('#shareReport')?.click();
+    read.appendChild(qrBtn);
+  }
+  o.appendChild(read);
   const fold = el('details','tech-fold');
   fold.appendChild(el('summary','','Détails'));
   const body = el('div','tech-body');
@@ -188,7 +228,7 @@ async function makeQr(target) {
   if (!text) { statusBox(st, 'Champ vide.', 'err'); return; }
   statusBox(st, 'QR en cours…', 'mu');
   try {
-    const r = await fetch('/api/vision/qr', { method: 'POST', headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    const r = await fetch('/api/vision/qr', { method: 'POST', headers: { 'X-CSRFToken': csrfToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'Erreur QR.'); }
     const blob = await r.blob();
     downloadBlob(blob, 'helixia-qr-' + (target === '#ta' ? 'A' : 'B') + '.png');
@@ -271,11 +311,16 @@ async function loadMetrics() {
 }
 
 async function loadFreqSets() {
-  const sel = $('#freqSet'); if (!sel) return;
+  if (!$('#freqSet') && !$('#activeFreqNote')) return;
   try {
-    const d = await api('/api/freq-sets'); sel.textContent='';
-    d.sets.forEach(s => { const o = el('option','', `${s.label} (${s.id})`); o.value = s.id; if (s.active) o.selected = true; sel.appendChild(o); });
-    const st = $('#freqStatus'); if (st) st.textContent = `Jeu actif : ${d.active}`;
+    const d = await api('/api/freq-sets');
+    const sel = $('#freqSet'); if (sel) sel.textContent='';
+    d.sets.forEach(s => { if (!sel) return; const o = el('option','', `${s.label} (${s.id})`); o.value = s.id; if (s.active) o.selected = true; sel.appendChild(o); });
+    const st = $('#freqStatus');
+    const active = d.sets.find(s => s.id === d.active);
+    if (st) st.textContent = `Jeu actif : ${d.active}` + (active ? ` — ${active.description}` : '');
+    const note = $('#activeFreqNote');
+    if (note) note.textContent = active ? `${active.label} : ${active.description}` : d.active;
   } catch(e){ const st=$('#freqStatus'); if(st) statusBox(st, e.message,'err'); }
 }
 
@@ -331,9 +376,9 @@ if (shareReport) shareReport.onclick = async () => {
   setBusy(shareReport, true, 'Création du lien…');
   try {
     const d = await post('/api/report/' + id + '/share', {});
-    if (navigator.clipboard && d.url) { try { await navigator.clipboard.writeText(d.url); UI.toast('Lien copié.','ok'); } catch {} }
-    await UI.prompt('Lien actif 7 jours', d.url);
-    statusBox($('#exportStatus'), 'Lien de partage créé.', 'mu ok');
+    if (UI.shareDialog) UI.shareDialog(d);
+    else await UI.prompt('Lien actif 7 jours', d.url);
+    statusBox($('#exportStatus'), 'QR et lien du rapport créés.', 'mu ok');
   } catch(e){ statusBox($('#exportStatus'), e.message, 'err'); }
   finally { setBusy(shareReport, false); }
 };
@@ -402,7 +447,7 @@ const compareBtn = $('#compareBtn');
 if (compareBtn) compareBtn.onclick = compareSelected;
 if ($('#hist')) loadHistory(1);
 if ($('#metrics')) loadMetrics();
-if ($('#freqSet')) loadFreqSets();
+loadFreqSets();
 if ($('#charts')) loadCharts();
 
 /* ==== Accueil : indicateurs et analyses récentes ==== */
@@ -475,9 +520,61 @@ window.addEventListener('hlx:view', e => {
   if (e.detail === 'history' && $('#hist')) loadHistory(1);
   if (e.detail === 'ia' && $('#metrics')) { loadMetrics(); loadCharts(); }
   if (e.detail === 'home') refreshHome();
+  if (e.detail === 'bio') loadBioPerformance();
 });
 
 const copyCode = $('#copyCode');
 if (copyCode) copyCode.onclick = () => copyText(copyCode.dataset.code || document.querySelector('.sidebar-foot .code')?.textContent.trim() || '');
+
+/* Exemple en un clic : charge un scénario « même origine » et affiche son rapport commenté */
+async function runExample() {
+  if (UI.view) UI.view('analyse');
+  try {
+    statusBox($('#importStatus'), 'Chargement de l’exemple…', 'mu');
+    const d = await post('/api/scenario', {kind: 'same'});
+    $('#ta').value = d.a; $('#tb').value = d.b;
+    $('#ta').dispatchEvent(new Event('input')); $('#tb').dispatchEvent(new Event('input'));
+    statusBox($('#importStatus'), 'Exemple chargé.', 'mu ok');
+    if (goBtn) goBtn.click();
+  } catch (e) { statusBox($('#importStatus'), e.message, 'err'); }
+}
+
+/* Accueil : une action principale, trois outils discrets */
+const testCamBtn = $('#testCamBtn');
+if (testCamBtn) testCamBtn.onclick = () => window.HLX?.startCamera?.('face', 'test');
+const tryExampleBtn = $('#tryExampleBtn');
+if (tryExampleBtn) tryExampleBtn.onclick = runExample;
+const showGuideBtn = $('#showGuideBtn');
+if (showGuideBtn) showGuideBtn.onclick = () => window.HLX?.showGuide?.();
+
+window.HLX = Object.assign({}, window.HLX, {runExample});
+
+/* Performance biométrique mesurée : FAR / FRR et seuils recommandés */
+let perfLoaded = false;
+async function loadBioPerformance() {
+  const body = $('#bioPerfBody'); if (!body || perfLoaded) return;
+  perfLoaded = true;
+  try {
+    const d = await api('/api/biometrics/performance');
+    body.textContent = '';
+    const t = el('table');
+    const hr = el('tr'); ['Modèle', 'Seuil actif', 'Seuil suggéré', 'FAR', 'FRR', 'EER'].forEach(x => hr.appendChild(el('th', '', x)));
+    t.appendChild(hr);
+    [['Visage', 'face'], ['Empreinte', 'fingerprint']].forEach(([name, kind]) => {
+      const r = d.kinds?.[kind]; if (!r) return;
+      const pct = x => (Number(x) * 100).toFixed(1).replace('.', ',') + ' %';
+      const tr = el('tr');
+      [name, r.active_threshold, r.threshold, pct(r.far), pct(r.frr), pct(r.eer)].forEach(x => tr.appendChild(el('td', '', String(x))));
+      t.appendChild(tr);
+    });
+    body.appendChild(t);
+    const note = el('p', 'small mu', d.kinds?.face?.note || 'Calibration sur images synthétiques, non substituable à une validation sur personnes réelles.');
+    body.appendChild(note);
+    const bf = $('#badgeFace'), bp = $('#badgeFp');
+    if (bf && d.kinds?.face) bf.title = `Seuil actif ${d.thresholds?.face}`;
+    if (bp && d.kinds?.fingerprint) bp.title = `Seuil actif ${d.thresholds?.fingerprint}`;
+  } catch (e) { body.textContent = ''; body.appendChild(el('p', 'err', e.message)); perfLoaded = false; }
+}
+if ($('#bioPerfBody')) loadBioPerformance();
 
 

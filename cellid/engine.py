@@ -1,5 +1,9 @@
 """Moteur bio-informatique : profils STR (13 loci CODIS), concordance, LR, p-valeur par simulation.
-Fréquences alléliques SYNTHÉTIQUES (gaussiennes autour d'un mode) : usage pédagogique uniquement."""
+
+Fréquences alléliques SYNTHÉTIQUES (gaussiennes autour d'un mode) : aucune base populationnelle
+n'est intégrée. Les trois jeux ci-dessous servent à comparer la sensibilité du log10(LR) à
+l'hypothèse de fréquences (optimiste / prudente / aplatie) et à montrer la limite du modèle.
+Usage pédagogique uniquement, non probant juridiquement ; parenté non quantifiée par le LR."""
 import math, random, re
 
 L = {"CSF1PO": (6, 15, 12), "FGA": (17, 30, 23), "TH01": (5, 11, 9), "TPOX": (6, 13, 8),
@@ -27,9 +31,15 @@ def _build_fq(mode="synthetic"):
     return fq
 
 FREQ_SETS = {
-    "synthetic": {"label": "Synthétique (démo)", "fq": _build_fq("synthetic")},
-    "uniform": {"label": "Uniforme (prudente)", "fq": _build_fq("uniform")},
-    "conservative": {"label": "Conservative (aplatie)", "fq": _build_fq("conservative")},
+    "synthetic": {"label": "Synthétique (démo)", "fq": _build_fq("synthetic"),
+                  "description": "Gaussienne centrée sur un mode par locus : jeu de démonstration, "
+                                 "pas des fréquences issues d'une population réelle."},
+    "uniform": {"label": "Uniforme (prudente)", "fq": _build_fq("uniform"),
+                "description": "Tous les allèles d'un locus ont la même probabilité : borne prudente "
+                               "qui réduit le log10(LR) et évite de sur-interpréter un résultat."},
+    "conservative": {"label": "Conservative (aplatie)", "fq": _build_fq("conservative"),
+                     "description": "Distribution aplatie avec plancher : analyse de sensibilité "
+                                    "intermédiaire entre le jeu synthétique et l'uniforme."},
 }
 ACTIVE_FREQ_SET = "synthetic"
 FQ = FREQ_SETS[ACTIVE_FREQ_SET]["fq"]
@@ -46,7 +56,8 @@ def get_freq_set():
     return ACTIVE_FREQ_SET
 
 def list_freq_sets():
-    return [{"id": k, "label": v["label"], "active": k == ACTIVE_FREQ_SET} for k, v in FREQ_SETS.items()]
+    return [{"id": k, "label": v["label"], "description": v["description"],
+             "active": k == ACTIVE_FREQ_SET} for k, v in FREQ_SETS.items()]
 
 def pf(k, x):
     a, p = FQ[k]; xi = math.floor(x)
@@ -131,6 +142,10 @@ def p_value(observed, rng, n=3000):
 def verdict(c):
     if c["discordant"] >= 3: return "Exclusion probable : origines distinctes"
     if c["identical"] >= 12 and c["discordant"] == 0: return "Concordance forte : compatible avec une origine commune"
+    # Un allèle partagé à chaque locus, sans discordance : signature d'un lien de parenté
+    # (parent/enfant). Le LR ci-dessus ne modélise PAS la parenté : on le dit explicitement.
+    if c["discordant"] == 0 and c["partial"] >= 11 and c["identical"] < 8:
+        return "Piste de parenté : un allèle partagé à chaque locus (parenté non quantifiée)"
     if c["discordant"] == 0 and c["identical"] >= 8: return "Concordance compatible, à confirmer"
     return "Non concluant : données insuffisantes ou ambiguës"
 
@@ -142,10 +157,19 @@ def analyze(rows, rng=None, n_sim=3000):
             "p_value": p_value(max(c["identical"], 1), rng, n_sim), "anomaly": anomaly, "rows": rows}
 
 def scenario(kind, rng, noise=0.0):
-    """Génère deux profils synthétiques. kind : same | mosaic | diff | poor. noise : bruit de test (dropout/mutation)."""
+    """Génère deux profils synthétiques.
+    kind : same | mosaic | diff | poor | relative. noise : bruit de test (dropout/mutation).
+    'relative' simule un parent/enfant : exactement un allèle hérité partagé à chaque locus.
+    """
     ks = list(L)
     A = {k: rand_genotype(k, rng) for k in ks}
     B = {k: (rand_genotype(k, rng) if kind == "diff" else list(A[k])) for k in ks}
+    if kind == "relative":
+        for k in ks:
+            # Un seul allèle hérité du parent A : l'autre vient de l'autre parent (forcément distinct)
+            choices = [x for x in FQ[k][0] if x not in A[k]]
+            other = rng.choice(choices) if choices else A[k][-1] + 1
+            B[k] = sorted({A[k][0], other})
     if kind == "mosaic":
         for k in rng.sample(ks, rng.randint(1, 3)):
             x = rng.choice(FQ[k][0])

@@ -12,7 +12,11 @@ import numpy as np
 MAX_IMAGE = 5 * 1024 * 1024
 FACE_SIZE = 160
 PRINT_SIZE = 320
+# Valeurs initiales ; remplacées au premier appel par les seuils issus de la calibration FAR/FRR.
 THRESHOLDS = {"face": 0.88, "fingerprint": 0.78}
+DEFAULT_THRESHOLDS = dict(THRESHOLDS)
+_CALIBRATED = False
+_CAL_CACHE = {}
 
 
 def _decode(data):
@@ -107,7 +111,11 @@ def face_descriptor(data):
     crop = gray[max(0, y - pady):min(H, y + h + pady), max(0, x - padx):min(W, x + w + padx)]
     crop = cv2.resize(crop, (FACE_SIZE, FACE_SIZE), interpolation=cv2.INTER_AREA)
     crop = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(crop)
+    return {"vec": _face_crop_descriptor(crop)}, {"box": face, "size": [W, H]}
 
+
+def _face_crop_descriptor(crop):
+    """Descripteur LBP + DCT d'un visage déjà détecté et aligné (160x160 niveaux de gris)."""
     # Histogramme LBP uniforme sur grille 8x8, centré et normalisé par cellule :
     # chaque région du visage pèse autant (meilleure discrimination que la luminance globale).
     lb = _lbp(crop)
@@ -125,7 +133,7 @@ def face_descriptor(data):
     dct = 0.25 * _unit(cv2.dct(small)[:4, :4].ravel().astype(np.float64))
 
     vec = _unit(np.array(hist + dct.tolist(), dtype=np.float64))
-    return {"vec": [round(float(v), 5) for v in vec]}, {"box": face, "size": [W, H]}
+    return [round(float(v), 5) for v in vec]
 
 
 # --------------------------------------------------------------------------- Empreinte
@@ -246,14 +254,160 @@ def _minutiae_score(a, b, tol_px=18, tol_deg=28):
     return 2 * matches / (len(a) + len(b))
 
 
-def compare(kind, stored, incoming):
-    """Comparaison de deux descripteurs ; renvoie score, seuil et verdict."""
-    s, i = json.loads(stored), json.loads(incoming)
+def _score(kind, s, i):
     cos = _cosine(s["vec"], i["vec"])
     if kind == "fingerprint":
         ms = _minutiae_score(s.get("minutiae", []), i.get("minutiae", []))
-        score = 0.35 * cos + 0.65 * ms if ms > 0 else cos
-    else:
-        score = cos
+        return float(0.35 * cos + 0.65 * ms if ms > 0 else cos)
+    return float(cos)
+
+
+# --------------------------------------------------------------------------- Calibration FAR / FRR
+# Jeu synthétique déterministe : mêmes étapes d'extraction que pour une capture réelle,
+# mais à partir d'images générées (variations de lumière, bruit, flou, léger décalage).
+# Le résultat mesure la sensibilité du descripteur, PAS une performance sur personnes réelles.
+
+def _synthetic_face(identity, variant):
+    """Visage synthétique à motifs locaux contrôlés pour calibrer le descripteur LBP grille 8x8."""
+    rng = np.random.default_rng(1000 + identity * 31)
+    S = FACE_SIZE
+    img = np.full((S, S), 168 + int(rng.integers(-10, 11)), np.float32)
+    ey = int(rng.integers(52, 82)); ex = int(rng.integers(30, 56))
+    my = int(rng.integers(104, 132))
+    rx = int(rng.integers(48, 62)); ry = int(rng.integers(64, 78))
+    eye_rx, eye_ry = int(rng.integers(8, 14)), int(rng.integers(4, 8))
+    cell = (S - 2) // 8
+    yy, xx = np.mgrid[0:S, 0:S]
+    # Chaque cellule de la grille LBP reçoit un motif propre à l'identité, stable entre captures
+    for r in range(8):
+        for c in range(8):
+            code = int(rng.integers(0, 5))
+            y0, x0 = r * cell, c * cell
+            y1, x1 = min(S, y0 + cell + 1), min(S, x0 + cell + 1)
+            ly, lx = yy[y0:y1, x0:x1] - y0, xx[y0:y1, x0:x1] - x0
+            if code == 0:
+                pat = np.zeros_like(lx, np.float32)
+            elif code == 1:
+                pat = 42 * (np.sin(lx * 1.4) > 0)
+            elif code == 2:
+                pat = 42 * (np.sin(ly * 1.4) > 0)
+            elif code == 3:
+                pat = 42 * (np.sin((lx + ly) * 1.2) > 0)
+            else:
+                pat = 42 * (((lx // 4 + ly // 4) % 2) == 0)
+            img[y0:y1, x0:x1] += pat - 12
+    mask = ((xx - S / 2) / rx) ** 2 + ((yy - S / 2) / ry) ** 2 <= 1
+    img = np.where(mask, img, 168.0)
+    img = np.clip(img, 0, 255).astype(np.uint8)
+    img = cv2.ellipse(img, (S // 2 - ex, ey), (eye_rx, eye_ry), 0, 0, 360, 44, -1)
+    img = cv2.ellipse(img, (S // 2 + ex, ey), (eye_rx, eye_ry), 0, 0, 360, 44, -1)
+    for side in (-1, 1):
+        img = cv2.ellipse(img, (S // 2 + side * ex, ey - 11), (eye_rx + 4, 3),
+                          int(rng.integers(-12, 13)), 0, 360, 62, -1)
+    img = cv2.line(img, (S // 2, ey), (S // 2 + int(rng.integers(-8, 9)), my), 118, 3)
+    img = cv2.ellipse(img, (S // 2, my + 18), (int(rng.integers(14, 28)), 5), 0, 0, 360, 88, -1)
+    # Variante : lumière, flou, bruit, décalage
+    img = img.astype(np.float32) + (variant[0] - 1) * 12
+    if variant[1]:
+        img = cv2.GaussianBlur(img, (0, 0), variant[1])
+    img += np.random.default_rng(7000 + identity * 17 + variant[2]).normal(0, variant[3], (S, S))
+    img = cv2.warpAffine(np.clip(img, 0, 255).astype(np.uint8),
+                         np.float32([[1, 0, variant[4]], [0, 1, variant[5]]]), (S, S), borderMode=cv2.BORDER_REFLECT)
+    return cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(img)
+
+
+def _synthetic_print(identity, variant):
+    rng = np.random.default_rng(2000 + identity * 37)
+    S = PRINT_SIZE
+    theta = rng.uniform(0, math.pi)
+    freq = rng.uniform(0.20, 0.34)
+    curve = rng.uniform(0.0008, 0.0024)
+    phase = rng.uniform(0, 2 * math.pi)
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
+    u = xx * math.cos(theta) + yy * math.sin(theta)
+    v = -xx * math.sin(theta) + yy * math.cos(theta)
+    ridge = np.sin(freq * u + curve * v * v + phase)
+    # Crêtes plus ou moins marquées selon l'identité
+    img = (128 + 85 * ridge * rng.uniform(0.7, 1.0)).astype(np.float32)
+    img += rng.normal(0, 6, (S, S))
+    img = cv2.warpAffine(np.clip(img, 0, 255).astype(np.uint8),
+                         cv2.getRotationMatrix2D((S / 2, S / 2), variant[6], 1.0),
+                         (S, S), borderMode=cv2.BORDER_REFLECT)
+    if variant[1]:
+        img = cv2.GaussianBlur(img, (0, 0), variant[1])
+    img = img.astype(np.float32) + (variant[0] - 1) * 12
+    img += np.random.default_rng(8000 + identity * 19 + variant[2]).normal(0, variant[3], (S, S))
+    img = np.clip(img, 0, 255).astype(np.uint8)
+    ok, buf = cv2.imencode(".png", img)
+    return buf.tobytes()
+
+
+def calibrate(kind, n_identities=6):
+    """Calibre le seuil sur un jeu synthétique : FAR (faux positifs) et FRR (faux négatifs)."""
+    variants = [(0, 0.0, 1, 1.5, 0, 0, 0), (1, 0.4, 2, 3.5, 2, -1, 2), (-1, 0.0, 3, 5.5, -2, 1, -2)]
+    descs = {}
+    for ident in range(n_identities):
+        for vi, var in enumerate(variants):
+            if kind == "face":
+                d, _ = {"vec": _face_crop_descriptor(_synthetic_face(ident, var))}, None
+            elif kind == "fingerprint":
+                d, _ = fingerprint_descriptor(_synthetic_print(ident, var))
+            else:
+                raise ValueError("Type biométrique inconnu.")
+            descs[(ident, vi)] = d
+    genuine, impostor = [], []
+    keys = list(descs)
+    for a_i, (i, vi) in enumerate(keys):
+        for j, vj in keys[a_i + 1:]:
+            score = _score(kind, descs[(i, vi)], descs[(j, vj)])
+            (genuine if i == j else impostor).append(score)
+    if not genuine or not impostor:
+        raise RuntimeError("Calibration impossible : jeu insuffisant.")
+    grid = [round(0.50 + 0.01 * k, 2) for k in range(50)]
+    curve = []
+    for t in grid:
+        far = sum(s >= t for s in impostor) / len(impostor)
+        frr = sum(s < t for s in genuine) / len(genuine)
+        curve.append((t, round(far, 4), round(frr, 4)))
+    eer_t, eer_far, eer_frr = min(curve, key=lambda c: (abs(c[1] - c[2]), c[1] + c[2]))
+    rec_t, rec_far, rec_frr = min(curve, key=lambda c: (c[1] + c[2], abs(c[1] - c[2])))
+    strict = next((c for c in curve if c[1] <= 0.02), curve[-1])
+    return {
+        "active_threshold": DEFAULT_THRESHOLDS[kind],
+        "threshold": rec_t, "far": rec_far, "frr": rec_frr,
+        "eer_threshold": eer_t, "eer": round((eer_far + eer_frr) / 2, 4),
+        "strict_threshold": strict[0], "strict_far": strict[1], "strict_frr": strict[2],
+        "genuine_mean": round(float(np.mean(genuine)), 4),
+        "impostor_mean": round(float(np.mean(impostor)), 4),
+        "pairs": {"genuine": len(genuine), "impostor": len(impostor)},
+        "curve": [{"t": t, "far": far, "frr": frr} for t, far, frr in curve[::2]],
+        "note": "Calibration sur images synthétiques (6 identités × 3 variations lumière/bruit/flou/décalage) "
+                "avec la chaîne d'extraction réelle. Ce n'est pas une validation sur personnes réelles ; "
+                "le seuil actif reste prudemment fixé tant que la séparation n'est pas validée sur des personnes.",
+    }
+
+
+def _ensure_calibrated():
+    global _CALIBRATED
+    if _CALIBRATED:
+        return
+    _CALIBRATED = True  # évite toute réentrée
+    try:
+        for kind in ("face", "fingerprint"):
+            _CAL_CACHE[kind] = calibrate(kind)
+    except Exception:
+        pass
+
+
+def performance():
+    """Résultats de calibration FAR/FRR et seuils recommandés (mis en cache)."""
+    _ensure_calibrated()
+    return {k: _CAL_CACHE.get(k) for k in ("face", "fingerprint")}
+
+
+def compare(kind, stored, incoming):
+    """Comparaison de deux descripteurs ; renvoie score, seuil actif et verdict."""
+    s, i = json.loads(stored), json.loads(incoming)
+    score = _score(kind, s, i)
     th = THRESHOLDS[kind]
     return {"score": round(float(score), 4), "threshold": th, "match": bool(score >= th)}

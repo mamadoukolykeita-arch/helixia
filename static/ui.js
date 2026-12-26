@@ -90,6 +90,38 @@
     });
   }
 
+  /* QR du rapport lié au PDF partagé + empreinte SHA-256 */
+  function shareDialog(d) {
+    const box = document.createElement('div'); box.className = 'dialog share-dialog';
+    const h = document.createElement('h3'); h.textContent = 'QR du rapport';
+    const p = document.createElement('p'); p.textContent = 'Scanne ce QR pour ouvrir le PDF partagé (actif 7 jours).';
+    box.append(h, p);
+    if (d.qr) {
+      const img = document.createElement('img'); img.className = 'share-qr';
+      img.src = d.qr; img.alt = 'QR menant au rapport PDF';
+      box.appendChild(img);
+    }
+    const inp = document.createElement('input'); inp.type = 'text'; inp.readOnly = true; inp.value = d.url || '';
+    box.appendChild(inp);
+    if (d.fingerprint) {
+      const fp = document.createElement('p'); fp.className = 'hash-line';
+      fp.textContent = 'Empreinte SHA-256 du rapport : ' + d.fingerprint;
+      box.appendChild(fp);
+    }
+    const row = document.createElement('div'); row.className = 'row';
+    const copy = document.createElement('button'); copy.className = 'btn s'; copy.type = 'button'; copy.textContent = 'Copier le lien';
+    const dl = document.createElement('a'); dl.className = 'btn s'; dl.textContent = 'QR PNG';
+    if (d.qr) { dl.href = d.qr; dl.download = 'helixia-qr-rapport.png'; }
+    else dl.hidden = true;
+    const ok = document.createElement('button'); ok.className = 'btn'; ok.type = 'button'; ok.textContent = 'Fermer';
+    row.append(copy, dl, ok); box.append(row);
+    const bg = overlay(box);
+    if (!bg) { promptDialog('Lien actif 7 jours', d.url); return; }
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(d.url); toast('Lien copié.', 'ok'); } catch { inp.select(); } };
+    ok.onclick = () => closeOverlay();
+    inp.focus(); inp.select();
+  }
+
   /* Palette de commandes (tableau de bord uniquement) */
   const hasViews = !!$('.view');
   const commands = [
@@ -129,24 +161,73 @@
     };
     inp.focus();
   }
-  /* L'identité affichée suit toujours la session active (changement d'onglet / de compte) */
+  /* L'identité affichée suit toujours la session active + jeton CSRF rafraîchi sans rechargement */
   const identityCode = $('#copyCode')?.dataset.code || $('.sidebar-foot .code')?.textContent.trim();
+  let checking = false;
+  const setCsrf = tok => {
+    const m = document.querySelector('meta[name=csrf]');
+    if (m && tok && m.content !== tok) m.content = tok;
+  };
+  const checkIdentity = async () => {
+    if (checking || document.hidden || !identityCode) return;
+    checking = true;
+    try {
+      const r = await fetch('/api/me', {cache:'no-store'});
+      setCsrf(r.headers.get('X-CSRF-Token'));
+      if (!r.ok || (await r.json()).code !== identityCode) location.reload();
+    } catch {}
+    finally { checking = false; }
+  };
   if (identityCode) {
-    let checking = false;
-    const checkIdentity = async () => {
-      if (checking || document.hidden) return;
-      checking = true;
-      try {
-        const r = await fetch('/api/me', {cache:'no-store'});
-        if (!r.ok || (await r.json()).code !== identityCode) location.reload();
-      } catch {}
-      finally { checking = false; }
-    };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdentity(); });
     window.addEventListener('focus', checkIdentity);
+    setInterval(checkIdentity, 3 * 60 * 1000); // maintient la session active pendant une saisie
   }
 
-  window.HLX = {toast, confirm:confirmDialog, prompt:promptDialog, view, closeOverlay};
+  /* Onboarding en 3 gestes à la première connexion */
+  const onboardKey = 'hlx-onboard-' + (identityCode || 'defaut');
+  function onboarding(force) {
+    if (!host || !$('#view-home')) return;
+    if (!force) { try { if (localStorage.getItem(onboardKey) === '1') return; } catch {} }
+    const box = document.createElement('div'); box.className = 'dialog onboard';
+    const h = document.createElement('h3'); h.textContent = 'Bienvenue dans Helixia';
+    const p = document.createElement('p'); p.className = 'mu small';
+    p.textContent = 'Trois gestes pour prendre en main ton espace. Démonstration pédagogique.';
+    box.append(h, p);
+    const steps = document.createElement('div'); steps.className = 'onboard-steps';
+    const makeStep = (n, title, desc, label, run) => {
+      const card = document.createElement('div'); card.className = 'step-card';
+      const head = document.createElement('div'); head.className = 'step-head';
+      const badge = document.createElement('span'); badge.className = 'step-num'; badge.textContent = String(n);
+      const b = document.createElement('b'); b.textContent = title;
+      head.append(badge, b);
+      const txt = document.createElement('p'); txt.textContent = desc;
+      const btn = document.createElement('button'); btn.className = 'btn s'; btn.type = 'button'; btn.textContent = label;
+      btn.onclick = () => {
+        try { localStorage.setItem(onboardKey, '1'); } catch {}
+        closeOverlay();
+        if (window.HLX && window.HLX[run]) window.HLX[run]();
+      };
+      card.append(head, txt, btn);
+      steps.appendChild(card);
+    };
+    makeStep(1, 'Enrôle ton visage', 'Autorise la caméra, place ton visage dans le cadre puis enrôle.', 'Ouvrir la caméra', 'onboardFace');
+    makeStep(2, 'Lance une analyse', 'Charge deux profils STR (A et B) ou importe un CSV / QR.', 'Ouvrir Analyse', 'onboardAnalyze');
+    makeStep(3, 'Lis ton rapport', 'Découvre un résultat commenté en phrases simples en un clic.', 'Voir un exemple', 'runExample');
+    box.appendChild(steps);
+    const row = document.createElement('div'); row.className = 'row';
+    const skip = document.createElement('button'); skip.className = 'link-btn'; skip.type = 'button'; skip.textContent = 'Passer ce guide';
+    skip.onclick = () => { try { localStorage.setItem(onboardKey, '1'); } catch {} closeOverlay(); };
+    row.appendChild(skip); box.appendChild(row);
+    overlay(box);
+  }
+
+  window.HLX = Object.assign({}, window.HLX, {
+    toast, confirm:confirmDialog, prompt:promptDialog, shareDialog, view, closeOverlay, showGuide:() => onboarding(true),
+    onboardFace:() => { if (window.HLX.startCamera) window.HLX.startCamera('face', 'enroll'); },
+    onboardAnalyze:() => { view('analyse'); setTimeout(() => $('#ta') && $('#ta').focus(), 80); },
+  });
+  setTimeout(() => onboarding(false), 700);
   if (paletteBtn && hasViews) paletteBtn.onclick = openPalette;
   if (!hasViews) return;
   document.addEventListener('keydown', e => {

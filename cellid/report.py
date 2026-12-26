@@ -1,4 +1,5 @@
 """Génération du rapport PDF d'une analyse (données stockées côté serveur)."""
+import hashlib
 import json
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -22,6 +23,21 @@ def _fmt_alleles(values):
     if not values:
         return "—"
     return "/".join(str(int(x)) if float(x).is_integer() else str(x) for x in values)
+
+
+def fingerprint(analysis):
+    """Empreinte SHA-256 canonique du contenu de l'analyse (lien PDF ↔ QR ↔ interface)."""
+    payload = {
+        "id": analysis.id,
+        "verdict": analysis.verdict,
+        "identical": analysis.identical, "discordant": analysis.discordant,
+        "missing": analysis.missing, "partial": analysis.partial,
+        "log10_lr": round(float(analysis.log10_lr or 0.0), 4),
+        "p_value": analysis.p_value, "anomaly": analysis.anomaly,
+        "hash_a": analysis.hash_a, "hash_b": analysis.hash_b,
+        "rows": json.loads(analysis.rows_json) if analysis.rows_json else [],
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def build_report(analysis, email):
@@ -72,7 +88,8 @@ def build_report(analysis, email):
         ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
     ]))
     story += [kpi, Spacer(1, 2 * mm),
-              p(f"p-valeur (simulation) : {(analysis.p_value or 0.0):.4f} · empreintes SHA-256 : {(analysis.hash_a or '')[:16]} / {(analysis.hash_b or '')[:16]}", small)]
+              p(f"p-valeur (simulation) : {(analysis.p_value or 0.0):.4f} · empreintes profils SHA-256 : {(analysis.hash_a or '')[:16]} / {(analysis.hash_b or '')[:16]}", small),
+              p(f"Empreinte SHA-256 du rapport : {fingerprint(analysis)}", small)]
 
     story += [p("Détail par locus", h)]
     try:
@@ -115,7 +132,7 @@ def build_report(analysis, email):
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(MUTED)
-        canvas.drawString(18 * mm, 10 * mm, "Helixia · usage pédagogique uniquement")
+        canvas.drawString(18 * mm, 10 * mm, f"Helixia · #{analysis.id} · {fingerprint(analysis)[:16]} · usage pédagogique")
         canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {doc_.page}")
         canvas.restoreState()
 

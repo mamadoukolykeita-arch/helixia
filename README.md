@@ -27,7 +27,13 @@ Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (
 3. **Empreinte** : touche le bouton caméra → pose le doigt à plat sur une surface contrastée, crêtes nettes, dans le cercle → **Enrôler**. Vérifie avec **Vérifier**.
 4. Ensuite, sur **Connexion**, touche **Visage** ou **Empreinte** : la caméra s’ouvre directement, puis **Entrer** ouvre ta session sans identifiant ni mot de passe. Seuls les comptes ayant enrôlé ce type sont reconnus.
 5. Si la caméra est refusée ou absente, la feuille affiche la marche à suivre pour autoriser la caméra et un bouton **Réessayer**. **Choisir une photo** n’apparaît qu’en dernier repli. Autorise la caméra dans Safari/Chrome ou dans `Helixia.app` (fenêtre native avec permission caméra macOS) ; Helixia doit être ouvert en **HTTPS**, jamais en HTTP local.
-- **QR & carte PNG** : génération/lecture de QR code STR (OpenCV + `qrcode`) et carte visuelle PNG d’une analyse.
+6. **Qualité en direct** : pendant la capture, trois indicateurs (lumière, netteté, centrage) et un conseil guident la prise. Le bouton **Tester ma caméra** de l’accueil valide la permission et la qualité sans enrôlement.
+- **Première minute** : guide en 3 gestes à la première connexion (Enrôle ton visage → Lance une analyse → Lis ton rapport) et bouton **Voir un exemple** qui charge et analyse un scénario « même origine » en un clic.
+- **Résultat lisible** : « Comment lire ce résultat » traduit en phrases simples le verdict, `log10(LR)`, la p-valeur et l’indice d’anomalie, avec les 13 pastilles loci légendées et la mention *démonstration pédagogique* intégrée au résultat.
+- **Performance biométrique** : vue **Biométrie → Performance mesurée (FAR / FRR)** : taux de faux acceptés / faux rejetés, EER et seuil suggéré calculés sur un jeu synthétique déterministe (6 identités × 3 variations) avec la chaîne d’extraction réelle. Le seuil actif reste prudent tant que la séparation n’est pas validée sur personnes réelles (aucune anti-spoofing).
+- **Fréquences & parenté** : trois jeux comparatifs explicitement synthétiques (démo / uniforme prudente / conservative aplatie) sélectionnables en **Administration**, et scénario **Apparenté** (un allèle hérité par locus) montrant que le LR ne quantifie pas la parenté.
+- **Session** : 8 heures, jeton CSRF sans expiration dans la session et rafraîchi via `/api/me` (plus de déconnexion en pleine saisie).
+- **QR & carte PNG** : génération/lecture de QR code STR (OpenCV + `qrcode`), carte visuelle PNG d’une analyse ; le **QR du rapport** ouvre directement le PDF partagé et affiche son **empreinte SHA-256** (identique dans l’interface et dans le PDF).
 - **Mot de passe oublié** : code de récupération `HLX-XXXX-XXXX` remis à l’inscription (ou régénérable dans **Mon compte**) permettant de choisir un nouveau mot de passe sans e-mail ; lien à usage unique valable 30 min envoyé par e-mail si `MAIL_API_*` ou `SMTP_*` est configuré ; un administrateur peut aussi réinitialiser un mot de passe.
 - **Mon compte** : modification des informations personnelles et du mot de passe, suppression de l’historique, suppression du compte, export/confidentialité.
 - **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable.
@@ -59,6 +65,7 @@ Voir `.env.example`. Variables clés : `SECRET_KEY`, `DATABASE_URL` (SQLite loca
 
 ## Limites assumées
 - Fréquences alléliques **synthétiques** (pas de base populationnelle réelle) : le LR/p-valeur est pédagogique, pas une preuve d’identité.
-- Apparentés non modélisés (risque faux positif proche).
+- Apparentés non quantifiés par le LR (scénario « Apparenté » fourni pour l’illustrer ; risque de faux positif proche).
+- Calibration FAR/FRR sur images synthétiques : mesure la sensibilité du descripteur, pas une validation sur personnes réelles ; pas d’anti-spoofing.
 - Profils partiels et allèles hors plage signalés explicitement par locus.
 - Les analyses sont stockées dans le compte (allèles, empreintes SHA-256, métriques) pour l’historique/le PDF ; l’utilisateur peut tout supprimer. IA entraînée sur données simulées (pédagogique).

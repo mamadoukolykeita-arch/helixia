@@ -44,7 +44,9 @@ app.config.update(
     # En HTTPS (production/PWA iOS), le navigateur peut ne pas envoyer de Referer :
     # le jeton CSRF signé + lié à la session suffit, sans dépendre du Referer.
     WTF_CSRF_SSL_STRICT=False,
-    PERMANENT_SESSION_LIFETIME=timedelta(minutes=20), MAX_CONTENT_LENGTH=6 * 1024 * 1024)
+    WTF_CSRF_TIME_LIMIT=None,  # le jeton reste valide toute la durée de la session
+    SESSION_REFRESH_EACH_REQUEST=True,
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8), MAX_CONTENT_LENGTH=6 * 1024 * 1024)
 db = SQLAlchemy(app); bcrypt = Bcrypt(app); csrf = CSRFProtect(app)
 _DUMMY_HASH = bcrypt.generate_password_hash("DummyPass1234").decode()
 
@@ -703,8 +705,10 @@ def api_analyze():
                    missing=c["missing"], partial=c["partial"], log10_lr=r["log10_lr"], p_value=r["p_value"], anomaly=r["anomaly"],
                    ml_json=json.dumps(ml_res), rows_json=json.dumps(r["rows"]))
     db.session.add(rec); db.session.commit(); log(f"analyse {ha[:8]}/{hb[:8]}", u.id)
+    from cellid.report import fingerprint as report_fingerprint
     return jsonify(id=rec.id, verdict=r["verdict"], counts=c, log10_lr=round(r["log10_lr"], 2), p_value=r["p_value"], anomaly=r["anomaly"],
-                   ml=ml_res, ml_models=ml_models, hash_a=ha[:16], hash_b=hb[:16], rows=r["rows"])
+                   ml=ml_res, ml_models=ml_models, hash_a=ha[:16], hash_b=hb[:16],
+                   fingerprint=report_fingerprint(rec), rows=r["rows"])
 
 def _analysis_summary(a):
     return {"id": a.id, "date": a.created_at.strftime("%d/%m/%Y %H:%M") if a.created_at else "",
@@ -754,12 +758,14 @@ def api_analysis_detail(aid):
     partial = a.partial
     if partial is None:
         partial = sum(1 for r in rows if r.get("status") == "partial")
+    from cellid.report import fingerprint as report_fingerprint
     return jsonify(id=a.id, date=a.created_at.strftime("%d/%m/%Y %H:%M") if a.created_at else "",
                    verdict=a.verdict,
                    counts={"identical":a.identical or 0, "discordant":a.discordant or 0,
                            "missing":a.missing or 0, "partial":partial},
                    log10_lr=round(a.log10_lr or 0.0, 2), p_value=a.p_value, anomaly=a.anomaly or 0,
-                   hash_a=a.hash_a, hash_b=a.hash_b, ml=ml_data, rows=rows)
+                   hash_a=a.hash_a, hash_b=a.hash_b, fingerprint=report_fingerprint(a),
+                   ml=ml_data, rows=rows)
 
 
 @app.delete("/api/analysis/<int:aid>")
@@ -782,8 +788,13 @@ def api_report_share(aid):
                       token_hash=hashlib.sha256(token.encode()).hexdigest(),
                       expires_at=utcnow() + timedelta(days=7))
     db.session.add(rec); db.session.commit(); log(f"partage rapport {aid}", u.id)
-    link = url_for('shared_report', token=token, _external=True)
-    return jsonify(url=link, expires_in_days=7)
+    link = url_for('shared_report', token=token, _external=True) + '?inline=1'
+    from cellid.vision import qr_png
+    from cellid.report import fingerprint as report_fingerprint
+    import base64
+    return jsonify(url=link, expires_in_days=7,
+                   qr='data:image/png;base64,' + base64.b64encode(qr_png(link)).decode(),
+                   fingerprint=report_fingerprint(a))
 
 
 @app.get("/share/report/<token>")
@@ -796,7 +807,8 @@ def shared_report(token):
     owner = db.session.get(User, rec.user_id)
     from cellid.report import build_report
     buf = build_report(a, display_name(owner) if owner else 'utilisateur')
-    return send_file(buf, mimetype="application/pdf", as_attachment=True,
+    return send_file(buf, mimetype="application/pdf",
+                     as_attachment=request.args.get('inline') != '1',
                      download_name=f"helixia-rapport-{a.id}.pdf")
 
 
@@ -805,7 +817,7 @@ def api_scenario():
     if not current_user(): abort(401)
     d = request.get_json(silent=True)
     kind = d.get("kind") if isinstance(d, dict) else None
-    if kind not in ml.KINDS: abort(400)
+    if kind not in ml.KINDS + ["relative"]: abort(400)
     A, B = engine.scenario(kind, random.Random()); return jsonify(a=engine.to_text(A), b=engine.to_text(B))
 
 
@@ -894,6 +906,13 @@ def api_biometrics_status():
                               [(k, next((x for x in rows if x.kind == k), None)) for k in BIOMETRIC_KINDS]},
                    kinds=list(BIOMETRIC_KINDS),
                    updated={r.kind: r.created_at.strftime("%d/%m/%Y %H:%M") if r.created_at else "" for r in rows})
+
+
+@app.get("/api/biometrics/performance")
+@login_required
+def api_biometrics_performance():
+    from cellid import biometrics
+    return jsonify(kinds=biometrics.performance(), thresholds=biometrics.THRESHOLDS)
 
 
 @app.post("/api/biometrics/enroll")
@@ -1072,7 +1091,11 @@ def api_me():
     u = current_user()
     if not u: abort(401)
     d = identity_dict(u); d["role"] = u.role
-    return jsonify(d)
+    resp = jsonify(d)
+    # Permet au client de rafraîchir son jeton CSRF sans changer de session
+    from flask_wtf.csrf import generate_csrf
+    resp.headers["X-CSRF-Token"] = generate_csrf()
+    return resp
 
 @app.get("/api/export")
 def api_export():

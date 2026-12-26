@@ -56,12 +56,17 @@
     <div class="home-grid">
       <button class="hero-card" id="launchAnalyze" type="button">
         <svg class="helix-art" viewBox="0 0 120 160" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M32 8c0 36 56 36 56 72s-56 36-56 72"/><path d="M88 8c0 36-56 36-56 72s56 36 56 72"/><path d="M40 24h40M35 48h50M35 80h50M35 112h50M40 136h40"/></svg>
-        <div class="hero-label"><b>Analyser</b><span>⌬ 13 · A / B</span></div>
+        <div class="hero-label"><b>Nouvelle analyse</b><span>⌬ 13 loci · profil A / profil B</span></div>
       </button>
       <div class="panel recent-panel">
         <div class="result-head"><h3>Récents</h3><button class="icon-btn" data-view="history" type="button" title="Historique" aria-label="Historique"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></div>
         <div class="recent-list" id="homeRecent"></div>
       </div>
+    </div>
+    <div class="home-strip">
+      <button class="link-btn" id="testCamBtn" type="button">◎ Tester ma caméra</button>
+      <button class="link-btn" id="tryExampleBtn" type="button">✦ Voir un exemple</button>
+      <button class="link-btn" id="showGuideBtn" type="button">? Guide en 3 gestes</button>
     </div>
   </section>
 
@@ -73,9 +78,11 @@
         <button class="chip" data-sc="mosaic" type="button">Mosaïque</button>
         <button class="chip" data-sc="diff" type="button">Différent</button>
         <button class="chip" data-sc="poor" type="button">Faible</button>
+        <button class="chip" data-sc="relative" type="button">Apparenté</button>
         <button class="icon-btn" id="downloadTemplate" type="button" title="Modèle CSV" aria-label="Modèle CSV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg></button>
       </div>
     </div>
+    <p class="freq-note">Fréquences alléliques synthétiques de démonstration · <span id="activeFreqNote">—</span></p>
     <div class="duo">
       <div class="pane" data-pane="#ta">
         <div class="pane-head"><span class="pane-tag">A</span>
@@ -130,6 +137,10 @@
         <p class="bio-hint">Crêtes nettes, cadrées, à plat</p>
         <div class="bio-actions"><button class="btn s" id="bioEnrollFingerprintBtn" type="button">Enrôler</button><button class="btn s" id="bioVerifyFingerprintBtn" type="button">Vérifier</button><button class="icon-btn" id="bioCamFingerprint" type="button" title="Caméra" aria-label="Caméra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button><button class="icon-btn danger" data-bio-del="fingerprint" type="button" title="Supprimer" aria-label="Supprimer">✕</button><input type="file" id="bioEnrollFingerprint" accept="image/*" hidden><input type="file" id="bioVerifyFingerprint" accept="image/*" hidden></div>
       </div>
+    </div>
+    <div class="panel perf-panel" id="bioPerf" style="margin-top:16px">
+      <div class="result-head"><h3>Performance mesurée (FAR / FRR)</h3><span class="pill muted">Calibration</span></div>
+      <div id="bioPerfBody" class="mu">Chargement…</div>
     </div>
   </section>
 
