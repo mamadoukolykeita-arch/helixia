@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 import cv2
@@ -224,3 +225,34 @@ def test_opencv_qr_and_analysis_card():
     assert card.status_code == 200 and card.data.startswith(b"\x89PNG")
     pdf = c.get(f"/api/report/{aid}")
     assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"
+
+
+def test_recuperation_mot_de_passe_par_code():
+    c, d = new_user()
+    with a.app_context():
+        assert appmod.User.query.filter_by(phone=d["phone"]).first().recovery_hash
+    bad = c.post("/forgot-password", data={"identifier": d["phone"], "recovery_code": "HLX-AAAA-BBBB"},
+                 follow_redirects=True)
+    assert b"incorrect" in bad.data
+    regen = c.post("/account", data={"action": "recovery", "current_password": d["password"]},
+                   follow_redirects=True)
+    m = re.search(r"HLX-[A-Z2-9]{4}-[A-Z2-9]{4}", regen.get_data(as_text=True))
+    assert m, "code de récupération non affiché"
+    code = m.group(0)
+    c.post("/logout")
+    r = c.post("/forgot-password", data={"identifier": d["phone"], "recovery_code": code})
+    assert r.status_code == 302 and "/reset-password/" in r.headers["Location"]
+    token = r.headers["Location"].rsplit("/", 1)[-1]
+    assert c.post(f"/reset-password/{token}",
+                  data={"password": "NewPassword123", "confirm_password": "NewPassword123"}).status_code == 302
+    assert c.post("/login", data={"identifier": d["phone"], "password": "NewPassword123"}).status_code == 302
+    c.post("/logout")
+    old = c.post("/forgot-password", data={"identifier": d["phone"], "recovery_code": code},
+                 follow_redirects=True)
+    assert b"incorrect" in old.data
+
+
+def test_camera_guide_et_reprise_apres_refus():
+    js = open("static/biometrics.js", encoding="utf-8").read()
+    assert "bioCamRetry" in js and "permissionHelp" in js and "openWithConstraints" in js
+    assert "isSecureContext" in js and "startCamera(btn.dataset.quick, 'login')" in js

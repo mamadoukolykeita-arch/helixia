@@ -241,6 +241,7 @@ body.app{padding-top:62px;background:var(--bg)}
 .cam-sheet[hidden]{display:none}
 .cam-actions .btn[hidden]{display:none}
 .cam-box{position:relative;width:min(420px,100%);display:grid;gap:12px;background:var(--surface);border:1px solid var(--bd);border-radius:18px;padding:12px;box-shadow:var(--shadow)}
+.cam-head{padding:2px 4px 0;font-size:14px;letter-spacing:.02em}
 .cam-view{position:relative}
 .cam-close{position:absolute;right:10px;top:10px;z-index:3;background:rgba(3,7,15,.55);color:#fff;border-color:rgba(255,255,255,.25)}
 #bioCamVideo{display:block;width:100%;border-radius:12px;background:#000;aspect-ratio:4/3;object-fit:cover}

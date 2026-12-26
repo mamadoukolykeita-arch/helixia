@@ -4,9 +4,17 @@
   <h2>Mot de passe oublié</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Téléphone / identifiant / e-mail<input name="identifier" type="text" required maxlength="190" autocomplete="username" autocapitalize="none" placeholder="HLX-…… ou téléphone"></label>
-    <button class="btn btn-full">Envoyer le lien</button>
+    <label>Téléphone / identifiant<input name="identifier" type="text" required maxlength="190" autocomplete="username" autocapitalize="none" placeholder="HLX-…… ou téléphone"></label>
+    <label>Code de récupération<input name="recovery_code" type="text" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="HLX-XXXX-XXXX"></label>
+    <button class="btn btn-full">Continuer</button>
   </form>
+  {% if has_mail %}
+  <form method="post" class="fold-body">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Téléphone / identifiant / e-mail<input name="identifier" type="text" required maxlength="190" autocomplete="username" autocapitalize="none" placeholder="HLX-…… ou téléphone"></label>
+    <button class="btn s btn-full">Recevoir un lien par e-mail</button>
+  </form>
+  {% endif %}
   <p class="mu switch"><a href="{{ url_for('login') }}">← Retour à la connexion</a></p>
 </div>
 {% endblock %}

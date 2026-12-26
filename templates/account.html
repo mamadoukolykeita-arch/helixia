@@ -34,6 +34,15 @@
   <button class="btn">Enregistrer</button>
 </form>
 
+<form method="post" class="card">
+  <h2>Code de récupération</h2>
+  <p class="mu small">{{ 'Un code est actif. Régénère-le si tu l’as perdu.' if has_recovery else 'Aucun code actif sur ce compte.' }}</p>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="recovery">
+  <label>Mot de passe actuel<input name="current_password" type="password" required autocomplete="current-password"></label>
+  <button class="btn s">Générer un code</button>
+</form>
+
 <div class="g2">
   <form method="post" action="{{ url_for('delete_my_analyses') }}" class="card danger-zone" data-confirm="Supprimer tout l’historique ?">
     <h2>Effacer l’historique</h2>

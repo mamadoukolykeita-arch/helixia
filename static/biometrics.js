@@ -96,26 +96,28 @@
 
   // Feuille caméra partagée (connexion + biométrie)
   const mainStatus = () => $('bioLoginStatus') || $('bioStatus');
-  let stream = null, camKind = null, camMode = null;
+  let stream = null, camKind = null, camMode = null, camRetry = null;
 
   function ensureCamSheet() {
     if ($('bioCamSheet')) return;
     const sheet = document.createElement('div');
     sheet.id = 'bioCamSheet'; sheet.className = 'cam-sheet'; sheet.hidden = true;
-    sheet.innerHTML = '<div class="cam-box"><div class="cam-view">' +
+    sheet.innerHTML = '<div class="cam-box"><div class="cam-head"><b id="bioCamTitle">Caméra</b></div><div class="cam-view">' +
       '<video id="bioCamVideo" autoplay playsinline muted></video>' +
       '<div id="bioCamGuide" class="cam-guide" aria-hidden="true"></div>' +
       '<button class="icon-btn cam-close" id="bioCamClose" type="button" aria-label="Fermer">✕</button>' +
       '</div><p id="bioCamMsg" class="status-line" role="status" aria-live="polite"></p>' +
       '<div class="cam-actions">' +
-      '<button class="btn s" id="bioCamEnroll" type="button">Enrôler</button>' +
+      '<button class="btn" id="bioCamEnroll" type="button">Enrôler</button>' +
       '<button class="btn" id="bioCamVerify" type="button">Vérifier</button>' +
-      '<button class="btn s" id="bioCamFile" type="button">Photo</button>' +
+      '<button class="btn s" id="bioCamRetry" type="button" hidden>Réessayer</button>' +
+      '<button class="btn s" id="bioCamFile" type="button" hidden>Choisir une photo</button>' +
       '</div></div>';
     document.body.appendChild(sheet);
     $('bioCamClose').onclick = stopCamera;
-    $('bioCamEnroll').onclick = () => captureCamera(camMode);
-    $('bioCamVerify').onclick = () => captureCamera('verify');
+    $('bioCamEnroll').onclick = () => { if (!busy) captureCamera(camMode); };
+    $('bioCamVerify').onclick = () => { if (!busy) captureCamera('verify'); };
+    $('bioCamRetry').onclick = () => { const r = camRetry; camRetry = null; if (r) r(); };
     $('bioCamFile').onclick = fallbackFile;
   }
 
@@ -127,11 +129,21 @@
     const guide = $('bioCamGuide'); if (guide) guide.className = 'cam-guide';
   }
 
+  function permissionHelp() {
+    const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (!window.isSecureContext) return 'Caméra impossible en HTTP. Ouvre https://helixia-app.onrender.com';
+    return iphone
+      ? 'Autorise la caméra : Réglages → Safari → Caméra (ou Réglages → Helixia → Caméra), puis Réessayer.'
+      : 'Autorise la caméra dans la barre d’adresse (icône cadenas → Caméra), puis Réessayer.';
+  }
+
   function cameraUnavailable(msg) {
-    status($('bioCamMsg'), msg, false, true);
+    status($('bioCamMsg'), msg + ' ' + permissionHelp(), false, true);
     status(mainStatus(), msg, false, false);
     $('bioCamEnroll').hidden = true;
     $('bioCamVerify').hidden = true;
+    $('bioCamRetry').hidden = false;
+    $('bioCamFile').hidden = false;
     $('bioCamSheet').hidden = false;
   }
 
@@ -155,36 +167,68 @@
     }
   }
 
+  function openWithConstraints(constraints, timeoutMs) {
+    const camPromise = navigator.mediaDevices.getUserMedia(constraints);
+    let t;
+    const timer = new Promise((_, rej) => {
+      t = setTimeout(() => rej(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), timeoutMs);
+    });
+    return Promise.race([camPromise, timer]).then(s => {
+      clearTimeout(t);
+      return s;
+    }, e => {
+      clearTimeout(t);
+      camPromise.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
+      throw e;
+    });
+  }
+
   async function startCamera(kind, mode) {
     stopCamera();
     ensureCamSheet();
     camMode = mode || 'enroll';
     const v = $('bioCamVideo'), sheet = $('bioCamSheet'), guide = $('bioCamGuide');
     const bEnroll = $('bioCamEnroll'), bVerify = $('bioCamVerify');
+    $('bioCamTitle').textContent = label(kind);
     bEnroll.textContent = camMode === 'login' ? 'Entrer' : 'Enrôler';
     bEnroll.hidden = camMode === 'verify';
     bVerify.hidden = camMode !== 'verify';
+    $('bioCamRetry').hidden = true;
+    $('bioCamFile').hidden = true;
     status($('bioCamMsg'), 'Ouverture caméra…');
     sheet.hidden = false;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      cameraUnavailable('Caméra indisponible ici. Ouvre Helixia dans Safari ou touche Photo.');
+    if (!window.isSecureContext) {
+      cameraUnavailable('Caméra indisponible ici.');
       return;
     }
-    const camPromise = navigator.mediaDevices.getUserMedia({
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      cameraUnavailable('Caméra indisponible dans ce navigateur. Ouvre Helixia dans Safari.');
+      return;
+    }
+    const preferred = {
       video: { facingMode: kind === 'face' ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
       audio: false
-    });
+    };
+    let s;
     try {
-      stream = await Promise.race([camPromise, new Promise((_, rej) =>
-        setTimeout(() => rej(Object.assign(new Error('timeout'), { name: 'TimeoutError' })), 8000))]);
+      s = await openWithConstraints(preferred, 8000);
     } catch (e) {
-      camPromise.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
-      const why = e && e.name === 'NotAllowedError' ? 'Accès caméra refusé'
-        : (e && e.name === 'TimeoutError' ? 'Caméra non disponible' : 'Caméra inaccessible');
-      cameraUnavailable(`${why}. Autorise la caméra ou touche Photo.`);
-      return;
+      if (e && e.name === 'NotAllowedError') {
+        camRetry = () => startCamera(kind, mode);
+        cameraUnavailable('Accès caméra refusé.');
+        return;
+      }
+      // Certains appareils rejettent les contraintes : on réessaie en mode simple.
+      try { s = await openWithConstraints({ video: true, audio: false }, 6000); }
+      catch (e2) {
+        camRetry = () => startCamera(kind, mode);
+        const why = e2 && e2.name === 'NotAllowedError' ? 'Accès caméra refusé'
+          : (e2 && e2.name === 'TimeoutError' ? 'Caméra non disponible' : 'Caméra inaccessible');
+        cameraUnavailable(why + '.');
+        return;
+      }
     }
-    camKind = kind;
+    stream = s; camKind = kind;
     v.srcObject = stream; sheet.hidden = false;
     guide.className = 'cam-guide ' + (kind === 'face' ? 'face' : 'fingerprint');
     try { await v.play(); } catch {}
@@ -209,9 +253,11 @@
     const w = Math.min(vw - x, Math.round(gw * scale)), h = Math.min(vh - y, Math.round(gw * scale));
     return { x, y, w, h };
   }
-  function captureCamera(mode) {
+  async function captureCamera(mode) {
     const v = $('bioCamVideo');
-    if (!v || !v.videoWidth || !camKind) return;
+    if (!v || !v.videoWidth || !camKind || busy) return;
+    busy = true;
+    status($('bioCamMsg'), 'Traitement…');
     const cr = cropToGuide(v, camKind);
     const canvas = document.createElement('canvas');
     canvas.width = cr.w; canvas.height = cr.h;
@@ -222,14 +268,16 @@
     const kind = camKind;
     stopCamera();
     const file = new File([bytes], 'capture.png', { type: 'image/png' });
-    if (mode === 'login') loginWithFile(kind, file);
-    else action(kind, mode, file);
+    try {
+      if (mode === 'login') await loginWithFile(kind, file);
+      else await action(kind, mode, file);
+    } finally { busy = false; }
   }
   const camFace = $('bioCamFace'), camFp = $('bioCamFingerprint');
   if (camFace) camFace.onclick = () => startCamera('face', 'enroll');
   if (camFp) camFp.onclick = () => startCamera('fingerprint', 'enroll');
 
-  // Enrôler / Vérifier ouvrent la caméra directement ; "Photo" dans la feuille sert de repli.
+  // Enrôler / Vérifier ouvrent la caméra directement ; "Choisir une photo" reste un repli explicite.
   const actionBtn = (id, kind, mode) => {
     const b = $(id); if (!b) return;
     b.onclick = () => startCamera(kind, mode);

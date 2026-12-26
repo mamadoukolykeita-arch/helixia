@@ -1,5 +1,5 @@
 """Helixia : application Flask sécurisée. Lancer : flask --app app init-db && flask --app app run"""
-import os, re, json, hashlib, random, secrets, smtplib, io, click, threading, urllib.request, urllib.error
+import os, re, json, hashlib, hmac, random, secrets, smtplib, io, click, threading, urllib.request, urllib.error
 from datetime import datetime, timedelta, UTC
 from urllib.parse import urlsplit
 from sqlalchemy.exc import IntegrityError
@@ -60,7 +60,7 @@ def ensure_schema():
                              ('first_name', 'VARCHAR(80)'), ('last_name', 'VARCHAR(80)'), ('age', 'INTEGER'),
                              ('gender', 'VARCHAR(20)'), ('city', 'VARCHAR(100)'), ('quarter', 'VARCHAR(100)'),
                              ('address', 'VARCHAR(200)'), ('phone', 'VARCHAR(30) UNIQUE'), ('country', 'VARCHAR(80)'),
-                             ('code', 'VARCHAR(20) UNIQUE')):
+                             ('code', 'VARCHAR(20) UNIQUE'), ('recovery_hash', 'VARCHAR(64)')):
                 if cols and col not in cols:
                     db.session.execute(db.text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
                     db.session.commit()
@@ -82,7 +82,7 @@ def ensure_schema():
             for col, ddl in (('first_name', 'VARCHAR(80)'), ('last_name', 'VARCHAR(80)'), ('age', 'INTEGER'),
                              ('gender', 'VARCHAR(20)'), ('city', 'VARCHAR(100)'), ('quarter', 'VARCHAR(100)'),
                              ('address', 'VARCHAR(200)'), ('phone', 'VARCHAR(30) UNIQUE'), ('country', 'VARCHAR(80)'),
-                             ('code', 'VARCHAR(20) UNIQUE')):
+                             ('code', 'VARCHAR(20) UNIQUE'), ('recovery_hash', 'VARCHAR(64)')):
                 db.session.execute(db.text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col} {ddl}"))
             db.session.execute(db.text("UPDATE users SET code = 'HLX-' || lpad(id::text, 6, '0') WHERE code IS NULL"))
             db.session.execute(db.text("ALTER TABLE analyses ADD COLUMN IF NOT EXISTS rows_json TEXT"))
@@ -184,6 +184,7 @@ class User(db.Model):
     locked_until = db.Column(db.DateTime)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     pw_version = db.Column(db.Integer, nullable=False, default=0)
+    recovery_hash = db.Column(db.String(64))
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
@@ -305,6 +306,15 @@ def norm_phone(s):
 def valid_phone(s):
     d = re.sub(r"\D", "", s or "")
     return 8 <= len(d) <= 15
+
+_RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+def new_recovery_code():
+    """Code de récupération hors-ligne (jamais stocké en clair)."""
+    return "HLX-" + "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(4)) + "-" + "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(4))
+
+def recovery_hash(code):
+    return hashlib.sha256((code or "").strip().upper().encode()).hexdigest()
 
 
 def display_name(u):
@@ -456,9 +466,11 @@ def register():
                 email = f"{code.lower()}@helixia.local"  # interne, jamais affiché
             if legacy:
                 phone = "+000" + re.sub(r"\D", "", code)
-            u = User(email=email, phone=phone, code=code, first_name=first, last_name=last,
-                     age=age, gender=gender, city=city, quarter=quarter, address=address,
-                     country=country, pw_hash=bcrypt.generate_password_hash(pw).decode())
+            rec = new_recovery_code()
+            u = User(email=email, phone=phone, code=code, recovery_hash=recovery_hash(rec),
+                     first_name=first, last_name=last, age=age, gender=gender,
+                     city=city, quarter=quarter, address=address, country=country,
+                     pw_hash=bcrypt.generate_password_hash(pw).decode())
             db.session.add(u)
             try:
                 db.session.commit()
@@ -466,7 +478,7 @@ def register():
                 db.session.rollback(); flash("Inscription impossible avec ces informations.")
             else:
                 log(f"inscription {display_name(u)} ({code})", u.id)
-                flash(f"Compte créé. Ton identifiant est {code}.", "ok")
+                flash(f"Compte créé. Identifiant {code}. Code de récupération : {rec} (à conserver).", "ok")
                 return redirect(url_for("login"))
     return render_template("auth.html", mode="register")
 
@@ -505,10 +517,24 @@ def forgot_password():
     if request.method == "POST":
         ident = request.form.get("identifier") or request.form.get("email") or ""
         u = find_user(ident)
+        code = (request.form.get("recovery_code") or "").strip()
+        if code:
+            # Réinitialisation immédiate par code de récupération (sans dépendre de la messagerie).
+            if u and u.recovery_hash and hmac.compare_digest(u.recovery_hash, recovery_hash(code)):
+                token = secrets.token_urlsafe(32)
+                rec = PasswordReset(user_id=u.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                                    expires_at=utcnow() + timedelta(minutes=30))
+                db.session.add(rec); db.session.commit()
+                log("code de récupération validé", u.id)
+                return redirect(url_for("reset_password", token=token))
+            bcrypt.check_password_hash(_DUMMY_HASH, "dummy")
+            log("code de récupération invalide", u.id if u else None)
+            flash("Identifiant ou code de récupération incorrect.", "err")
+            return redirect(url_for("forgot_password"))
         email = u.email if u else ""
         if u and email.endswith("@helixia.local"):
-            log("réinitialisation sans e-mail (admin requis)", u.id)
-            flash("Aucun e-mail associé à ce compte : demande la réinitialisation à un administrateur.", "err")
+            log("réinitialisation sans e-mail (code de récupération ou admin requis)", u.id)
+            flash("Aucun e-mail associé : utilise ton code de récupération ou demande la réinitialisation à un administrateur.", "err")
         elif u:
             token = secrets.token_urlsafe(32)
             rec = PasswordReset(user_id=u.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
@@ -522,14 +548,14 @@ def forgot_password():
                 app.logger.warning("[DEMO] Lien de réinitialisation pour %s : %s", email, link)
                 flash(f"Mode démonstration (aucun e-mail configuré) — lien valable 30 min : {link}", "ok")
             else:
-                app.logger.warning("Réinitialisation demandée pour %s mais SMTP non configuré (lien non affiché).", email)
-                flash("Si un compte existe, un e-mail de réinitialisation sera envoyé lorsque la messagerie est configurée. Contactez un administrateur en attendant.", "err")
+                app.logger.warning("Réinitialisation demandée pour %s mais messagerie non configurée (code de récupération).", email)
+                flash("Messagerie non configurée : utilise ton code de récupération ci-dessus ou contacte un administrateur.", "err")
         else:
             bcrypt.check_password_hash(_DUMMY_HASH, "dummy")  # temps de réponse comparable
             flash("Si le compte existe, un lien de réinitialisation a été envoyé par e-mail.", "ok")
         log("demande de réinitialisation")
         return redirect(url_for("forgot_password"))
-    return render_template("forgot.html")
+    return render_template("forgot.html", has_mail=bool(os.getenv("MAIL_API_URL") or os.getenv("SMTP_HOST")))
 
 @app.route("/reset-password/<token>", methods=["GET", "POST"])
 @limiter.limit("20 per hour", methods=["POST"])
@@ -548,6 +574,7 @@ def reset_password(token):
         else:
             u = db.session.get(User, rec.user_id)
             u.pw_hash = bcrypt.generate_password_hash(pw).decode(); u.pw_version += 1
+            u.recovery_hash = None  # code de récupération à usage unique
             u.failed_attempts = 0; u.locked_until = None; rec.used_at = utcnow()
             for other in PasswordReset.query.filter_by(user_id=u.id, used_at=None):
                 other.used_at = rec.used_at
@@ -560,6 +587,19 @@ def reset_password(token):
 @login_required
 def account():
     u = current_user()
+    if request.method == "POST" and request.form.get("action") == "recovery":
+        cur = request.form.get("current_password", "")
+        if not bcrypt.check_password_hash(u.pw_hash, cur):
+            flash("Mot de passe actuel incorrect.", "err")
+        else:
+            rec = new_recovery_code()
+            u.recovery_hash = recovery_hash(rec)
+            for other in PasswordReset.query.filter_by(user_id=u.id, used_at=None):
+                other.used_at = utcnow()
+            db.session.commit()
+            log("code de récupération régénéré", u.id)
+            flash(f"Nouveau code de récupération : {rec} (à conserver, l'ancien n'est plus valide).", "ok")
+        return redirect(url_for("account"))
     if request.method == "POST":
         cur = request.form.get("current_password", "")
         new = request.form.get("new_password", "")
@@ -608,7 +648,7 @@ def account():
                 log(f"compte mis à jour ({display_name(u)})", u.id)
                 flash("Compte mis à jour.", "ok"); return redirect(url_for("account"))
     n = Analysis.query.filter_by(user_id=u.id).count()
-    return render_template("account.html", user=u, n=n)
+    return render_template("account.html", user=u, n=n, has_recovery=bool(u.recovery_hash))
 
 def _purge_user_analyses(uid):
     """Supprime partages puis analyses dans l'ordre des clés étrangères."""
