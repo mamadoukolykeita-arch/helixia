@@ -228,6 +228,16 @@
   const camFace = $('bioCamFace'), camFp = $('bioCamFingerprint');
   if (camFace) camFace.onclick = () => startCamera('face', 'enroll');
   if (camFp) camFp.onclick = () => startCamera('fingerprint', 'enroll');
+
+  // Enrôler / Vérifier ouvrent la caméra directement ; "Photo" dans la feuille sert de repli.
+  const actionBtn = (id, kind, mode) => {
+    const b = $(id); if (!b) return;
+    b.onclick = () => startCamera(kind, mode);
+  };
+  actionBtn('bioEnrollFaceBtn', 'face', 'enroll');
+  actionBtn('bioVerifyFaceBtn', 'face', 'verify');
+  actionBtn('bioEnrollFingerprintBtn', 'fingerprint', 'enroll');
+  actionBtn('bioVerifyFingerprintBtn', 'fingerprint', 'verify');
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && $('bioCamSheet') && !$('bioCamSheet').hidden) stopCamera();
   });
