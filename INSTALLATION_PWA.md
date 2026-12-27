@@ -27,5 +27,10 @@ Le nom **Helixia** évoque donc :
 ## Important
 - L’installation PWA nécessite **HTTPS** (ou `localhost` sur ordinateur). Sur iPhone, Safari exige HTTPS : utilise l’URL publique Render `https://helixia-app.onrender.com`.
 - Le lien local `127.0.0.1` ne fonctionne jamais sur un autre appareil.
-- Après une mise à jour du code, redéploie sur Render pour que l’interface/mise à jour soit visible partout.
+- Après une mise à jour du code, redéploie sur Render pour que l’interface/mise à jour soit visible partout. Si l’ancienne version reste affichée sur iPhone, supprime la PWA de l’écran d’accueil puis réinstalle-la (ou efface «Données du site» dans Safari → Réglages → Avancé) : le cache de service worker est nommé `helixia-v20`.
+
+## Vérification rapide sur iPhone (Safari / PWA)
+1. **Première minute** : onboarding en 3 gestes → « Voir un exemple » → bloc « Comment lire ce résultat » (13 pastilles, verdict/LR/p-valeur en clair, mention pédagogique).
+2. **Caméra** : « Tester ma caméra » puis enrôler visage et empreinte (autorisation Safari → Caméra) ; les témoins *Lumière / Netteté / Centrage* guident la prise.
+3. **Finition** : boutons confortables au doigt (≥ 44 px), navigation basse, « QR & lien du rapport » ouvrant le PDF partagé avec empreinte SHA-256.
 
