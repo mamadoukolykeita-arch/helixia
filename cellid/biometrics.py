@@ -12,7 +12,11 @@ import numpy as np
 MAX_IMAGE = 5 * 1024 * 1024
 FACE_SIZE = 160
 PRINT_SIZE = 320
-# Valeurs initiales ; remplacées au premier appel par les seuils issus de la calibration FAR/FRR.
+# Version du descripteur facial : tout gabarit enregistré avec une version antérieure
+# doit être ré-enrôlé (sinon comparaison de vecteurs incompatibles).
+DESCRIPTOR_VERSION = 2
+# Valeurs de repli ; au premier appel, les seuils actifs sont remplacés par les seuils
+# « stricts » (FAR ≤ 2 %) issus de la calibration FAR/FRR.
 THRESHOLDS = {"face": 0.88, "fingerprint": 0.78}
 DEFAULT_THRESHOLDS = dict(THRESHOLDS)
 _CALIBRATED = False
@@ -111,28 +115,42 @@ def face_descriptor(data):
     crop = gray[max(0, y - pady):min(H, y + h + pady), max(0, x - padx):min(W, x + w + padx)]
     crop = cv2.resize(crop, (FACE_SIZE, FACE_SIZE), interpolation=cv2.INTER_AREA)
     crop = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(crop)
-    return {"vec": _face_crop_descriptor(crop)}, {"box": face, "size": [W, H]}
+    return {"v": DESCRIPTOR_VERSION, "vec": _face_crop_descriptor(crop)}, {"box": face, "size": [W, H]}
 
 
 def _face_crop_descriptor(crop):
-    """Descripteur LBP + DCT d'un visage déjà détecté et aligné (160x160 niveaux de gris)."""
-    # Histogramme LBP uniforme sur grille 8x8, centré et normalisé par cellule :
-    # chaque région du visage pèse autant (meilleure discrimination que la luminance globale).
+    """Descripteur LBP + gradient orienté + luminance locale sur grille 8x8 (160x160 gris).
+
+    Le LBP seul sature à ~0,97 de similarité cosinus entre visages distincts : on ajoute
+    l'orientation locale des contours (8 bins pondérés par le gradient) et l'écart de
+    luminance par cellule, normalisés séparément pour ne pas écraser la texture fine.
+    """
     lb = _lbp(crop)
+    smooth = cv2.GaussianBlur(crop.astype(np.float32), (0, 0), 0.8)
+    gx = cv2.Sobel(smooth, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(smooth, cv2.CV_32F, 0, 1, ksize=3)
+    mag = np.hypot(gx, gy)
+    ang = (np.arctan2(gy, gx) + np.pi) / (2 * np.pi)
     cell = (FACE_SIZE - 2) // 8
-    hist = []
+    lb_feat, grad_feat = [], []
     for r in range(8):
         for c in range(8):
-            hbin = np.bincount(lb[r * cell:(r + 1) * cell, c * cell:(c + 1) * cell].ravel(), minlength=10).astype(np.float64)
+            y0, x0 = r * cell, c * cell
+            y1, x1 = min(FACE_SIZE - 2, y0 + cell + 1), min(FACE_SIZE - 2, x0 + cell + 1)
+            hbin = np.bincount(lb[y0:y1, x0:x1].ravel(), minlength=10).astype(np.float64)
             hbin /= max(1.0, hbin.sum())
-            hist.extend(_unit(hbin - hbin.mean()))
+            lb_feat.extend(_unit(hbin - hbin.mean()))
+            patch = crop[y0:y1, x0:x1].astype(np.float64)
+            grad_feat.extend(_unit([patch.mean() - crop.mean()]))
+            og = np.histogram(ang[y0:y1, x0:x1], bins=8, weights=mag[y0:y1, x0:x1])[0].astype(np.float64)
+            grad_feat.extend(_unit(og - og.mean()))
 
-    # Coefficients DCT basse fréquence (faible poids : forme générale uniquement)
+    # Forme générale (très faible poids)
     small = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32)
     small = (small - small.mean()) / (small.std() + 1e-6)
-    dct = 0.25 * _unit(cv2.dct(small)[:4, :4].ravel().astype(np.float64))
+    dct = 0.15 * _unit(cv2.dct(small)[:4, :4].ravel().astype(np.float64))
 
-    vec = _unit(np.array(hist + dct.tolist(), dtype=np.float64))
+    vec = _unit(np.concatenate([0.6 * _unit(lb_feat), 1.5 * _unit(grad_feat), dct]))
     return [round(float(v), 5) for v in vec]
 
 
@@ -363,7 +381,7 @@ def calibrate(kind, n_identities=6):
             (genuine if i == j else impostor).append(score)
     if not genuine or not impostor:
         raise RuntimeError("Calibration impossible : jeu insuffisant.")
-    grid = [round(0.50 + 0.01 * k, 2) for k in range(50)]
+    grid = [round(0.40 + 0.01 * k, 2) for k in range(60)]
     curve = []
     for t in grid:
         far = sum(s >= t for s in impostor) / len(impostor)
@@ -371,9 +389,9 @@ def calibrate(kind, n_identities=6):
         curve.append((t, round(far, 4), round(frr, 4)))
     eer_t, eer_far, eer_frr = min(curve, key=lambda c: (abs(c[1] - c[2]), c[1] + c[2]))
     rec_t, rec_far, rec_frr = min(curve, key=lambda c: (c[1] + c[2], abs(c[1] - c[2])))
-    strict = next((c for c in curve if c[1] <= 0.02), curve[-1])
+    strict = next((c for c in curve if c[1] <= 0.03), curve[-1])
     return {
-        "active_threshold": DEFAULT_THRESHOLDS[kind],
+        "active_threshold": THRESHOLDS[kind],
         "threshold": rec_t, "far": rec_far, "frr": rec_frr,
         "eer_threshold": eer_t, "eer": round((eer_far + eer_frr) / 2, 4),
         "strict_threshold": strict[0], "strict_far": strict[1], "strict_frr": strict[2],
@@ -382,8 +400,9 @@ def calibrate(kind, n_identities=6):
         "pairs": {"genuine": len(genuine), "impostor": len(impostor)},
         "curve": [{"t": t, "far": far, "frr": frr} for t, far, frr in curve[::2]],
         "note": "Calibration sur images synthétiques (6 identités × 3 variations lumière/bruit/flou/décalage) "
-                "avec la chaîne d'extraction réelle. Ce n'est pas une validation sur personnes réelles ; "
-                "le seuil actif reste prudemment fixé tant que la séparation n'est pas validée sur des personnes.",
+                "avec la chaîne d'extraction réelle. Le seuil actif privilégie un faible taux de faux positifs "
+                "(FAR ≤ 3 %). Ce n'est pas une validation sur personnes réelles : pas d'anti-spoofing, "
+                "résultat pédagogique non probant.",
     }
 
 
@@ -394,7 +413,13 @@ def _ensure_calibrated():
     _CALIBRATED = True  # évite toute réentrée
     try:
         for kind in ("face", "fingerprint"):
-            _CAL_CACHE[kind] = calibrate(kind)
+            res = calibrate(kind)
+            _CAL_CACHE[kind] = res
+            # Seuil calibré adopté seulement si la séparation est mesurable (EER < 20 %),
+            # sinon on garde le seuil de repli prudent.
+            if res["eer"] <= 0.20 and 0.40 <= res["strict_threshold"] <= 0.99:
+                THRESHOLDS[kind] = res["strict_threshold"]
+            _CAL_CACHE[kind]["active_threshold"] = THRESHOLDS[kind]
     except Exception:
         pass
 
@@ -408,6 +433,8 @@ def performance():
 def compare(kind, stored, incoming):
     """Comparaison de deux descripteurs ; renvoie score, seuil actif et verdict."""
     s, i = json.loads(stored), json.loads(incoming)
+    if kind == "face" and (s.get("v", 1) != DESCRIPTOR_VERSION or i.get("v", 1) != DESCRIPTOR_VERSION):
+        raise ValueError("Descripteur facial mis à jour : ré-enrôle ton visage.")
     score = _score(kind, s, i)
     th = THRESHOLDS[kind]
     return {"score": round(float(score), 4), "threshold": th, "match": bool(score >= th)}

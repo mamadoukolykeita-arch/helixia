@@ -227,6 +227,19 @@
     onboardFace:() => { if (window.HLX.startCamera) window.HLX.startCamera('face', 'enroll'); },
     onboardAnalyze:() => { view('analyse'); setTimeout(() => $('#ta') && $('#ta').focus(), 80); },
   });
+  /* iPhone Safari : rappel discret pour installer la PWA (icône + plein écran) */
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+  const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  const iosKey = 'hlx-ios-hint';
+  if (isIOS && !isStandalone && !host && (() => { try { return localStorage.getItem(iosKey) !== '1'; } catch { return true; } })()) {
+    const bar = document.createElement('div'); bar.className = 'ios-install-hint';
+    bar.innerHTML = '<span><b>Installer Helixia</b> · Partager → Sur l’écran d’accueil</span>';
+    const close = document.createElement('button'); close.className = 'icon-btn'; close.type = 'button';
+    close.setAttribute('aria-label', 'Fermer'); close.textContent = '✕';
+    close.onclick = () => { try { localStorage.setItem(iosKey, '1'); } catch {} bar.remove(); };
+    bar.appendChild(close); document.body.appendChild(bar);
+  }
+
   setTimeout(() => onboarding(false), 700);
   if (paletteBtn && hasViews) paletteBtn.onclick = openPalette;
   if (!hasViews) return;

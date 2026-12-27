@@ -988,7 +988,10 @@ def api_biometrics_login():
         rec = Biometric.query.filter_by(user_id=u.id, kind=kind).first()
         if not rec:
             return jsonify(error="Aucune biométrie enrôlée pour ce compte."), 401
-        res = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+        try:
+            res = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+        except ValueError as e:
+            return jsonify(error=str(e)), 422
         if not res["match"]:
             u.failed_attempts += 1
             if u.failed_attempts >= 5:
@@ -999,15 +1002,21 @@ def api_biometrics_login():
         all_recs = Biometric.query.filter_by(kind=kind).all()
         if not all_recs:
             return jsonify(error="Aucun gabarit enrôlé. Connecte-toi puis ouvre Biométrie."), 401
-        best_u, best_score, best_thr = None, -1.0, 0.0
+        best_u, best_score, best_thr, stale = None, -1.0, 0.0, False
         for rec in all_recs:
             u = db.session.get(User, rec.user_id)
             if not u or not u.is_active or (u.locked_until and u.locked_until > now):
                 continue
-            r = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+            try:
+                r = biometrics.compare(kind, rec.descriptor, json.dumps(desc))
+            except ValueError:
+                stale = True
+                continue
             if r["match"] and r["score"] > best_score:
                 best_u, best_score, best_thr = u, r["score"], r["threshold"]
         if not best_u:
+            if stale:
+                return jsonify(error="Descripteur facial mis à jour : connecte-toi par mot de passe puis ré-enrôle ton visage."), 422
             log("échec connexion biométrique")
             return jsonify(error="Biométrie non reconnue."), 401
         u = best_u
@@ -1171,6 +1180,7 @@ def api_charts():
 
 @limiter.exempt
 @app.get("/manifest.webmanifest")
+@app.get("/manifest.json")
 def manifest():
     return app.send_static_file("manifest.webmanifest")
 

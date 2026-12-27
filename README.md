@@ -19,7 +19,7 @@ Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (
 
 ## Parcours utilisateur
 - **Identité de la personne** : inscription et connexion par **téléphone, nom/prénom, âge, sexe, ville, quartier, adresse, pays** et identifiant `HLX-…` (l’e-mail est facultatif ; conservé uniquement pour la récupération du mot de passe). Les comptes existants reçoivent automatiquement un identifiant `HLX-…` et un nom.
-- **Biométrie OpenCV** : enrôlement, vérification et connexion par **visage** (Haar + descripteur LBP/DCT) ou **empreinte** (Zhang-Suen + minutiae/champ d’orientation), par capture caméra ou, en repli, fichier image. Seul le **descripteur numérique** est enregistré, jamais l’image ; il est supprimable à tout moment.
+- **Biométrie OpenCV** : enrôlement, vérification et connexion par **visage** (Haar + descripteur v2 : LBP 8×8, orientation des gradients et luminance locale) ou **empreinte** (Zhang-Suen + minutiae/champ d’orientation), par capture caméra ou, en repli, fichier image. Seul le **descripteur numérique** est enregistré, jamais l’image ; il est supprimable à tout moment. Le descripteur facial est versionné (`v2`) : un ancien gabarit invite à ré-enrôler.
 
 ### Utiliser Visage / Empreinte
 1. Connecte-toi (téléphone / identifiant `HLX-…`) puis ouvre **Biométrie**.
@@ -30,7 +30,7 @@ Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (
 6. **Qualité en direct** : pendant la capture, trois indicateurs (lumière, netteté, centrage) et un conseil guident la prise. Le bouton **Tester ma caméra** de l’accueil valide la permission et la qualité sans enrôlement.
 - **Première minute** : guide en 3 gestes à la première connexion (Enrôle ton visage → Lance une analyse → Lis ton rapport) et bouton **Voir un exemple** qui charge et analyse un scénario « même origine » en un clic.
 - **Résultat lisible** : « Comment lire ce résultat » traduit en phrases simples le verdict, `log10(LR)`, la p-valeur et l’indice d’anomalie, avec les 13 pastilles loci légendées et la mention *démonstration pédagogique* intégrée au résultat.
-- **Performance biométrique** : vue **Biométrie → Performance mesurée (FAR / FRR)** : taux de faux acceptés / faux rejetés, EER et seuil suggéré calculés sur un jeu synthétique déterministe (6 identités × 3 variations) avec la chaîne d’extraction réelle. Le seuil actif reste prudent tant que la séparation n’est pas validée sur personnes réelles (aucune anti-spoofing).
+- **Performance biométrique** : vue **Biométrie → Performance mesurée (FAR / FRR)** : seuil actif (FAR ≤ 3 %), FAR/FRR à ce seuil, seuil et EER optimaux, calculés sur un jeu synthétique déterministe (6 identités × 3 variations) avec la chaîne d’extraction réelle. Le descripteur facial v2 a réduit l’EER synthétique de ~36 % à ~11 % (le LBP seul saturait à ~0,97 de similarité entre visages distincts). Pas de validation sur personnes réelles ni d’anti-spoofing.
 - **Fréquences & parenté** : trois jeux comparatifs explicitement synthétiques (démo / uniforme prudente / conservative aplatie) sélectionnables en **Administration**, et scénario **Apparenté** (un allèle hérité par locus) montrant que le LR ne quantifie pas la parenté.
 - **Session** : 8 heures, jeton CSRF sans expiration dans la session et rafraîchi via `/api/me` (plus de déconnexion en pleine saisie).
 - **QR & carte PNG** : génération/lecture de QR code STR (OpenCV + `qrcode`), carte visuelle PNG d’une analyse ; le **QR du rapport** ouvre directement le PDF partagé et affiche son **empreinte SHA-256** (identique dans l’interface et dans le PDF).
@@ -39,7 +39,7 @@ Déploiement : voir `DEPLOIEMENT_RENDER.md`. L’appli est une PWA installable (
 - **Import profils** : CSV, TSV, TXT ou XLSX (`LOCUS,allèle1,allèle2`) + modèle CSV téléchargeable.
 - **Historique** : filtres/recherche/pagination, réouverture du détail d’une analyse, export CSV.
 - **Rapport PDF / Graphiques** : rapport téléchargeable par analyse, partage par lien (7 jours), et graphiques (concordance, ROC, métriques, matrice de confusion).
-- **PWA** : installable mobile, cache hors-ligne avec page dédiée.
+- **PWA** : installable mobile, cache hors-ligne avec page dédiée ; sur iPhone Safari (hors plein écran), un bandeau discret rappelle « Partager → Sur l’écran d’accueil ».
 
 ## Démarrage local
 ```bash

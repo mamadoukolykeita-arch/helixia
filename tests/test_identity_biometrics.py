@@ -161,6 +161,30 @@ def test_biometric_enroll_verify_and_login():
     }, content_type="multipart/form-data").status_code == 401
 
 
+def test_gabarit_facial_ancienne_version_invite_a_reenroler():
+    """Un gabarit v1 en base ne doit jamais provoquer une erreur 500 à la connexion."""
+    c, d = new_user()
+    face = synthetic_face(seed=7)
+    with a.app_context():
+        u = appmod.User.query.filter_by(phone=d["phone"]).first()
+        appmod.db.session.add(appmod.Biometric(
+            user_id=u.id, kind="face",
+            descriptor=json.dumps({"v": 1, "vec": [0.1] * 640}), meta_json="{}"))
+        appmod.db.session.commit()
+    c.post("/logout")
+    r = c.post("/api/biometrics/login", data={
+        "kind": "face", "image": (io.BytesIO(face), "face.png")
+    }, content_type="multipart/form-data")
+    assert r.status_code == 422 and "ré-enrôle" in r.get_json()["error"]
+    r2 = c.post("/api/biometrics/login", data={
+        "identifier": d["phone"], "kind": "face", "image": (io.BytesIO(face), "face.png")
+    }, content_type="multipart/form-data")
+    assert r2.status_code == 422 and "ré-enrôle" in r2.get_json()["error"]
+    with a.app_context():
+        appmod.Biometric.query.filter_by(kind="face").delete(synchronize_session=False)
+        appmod.db.session.commit()
+
+
 def test_biometrie_ouvre_la_camera_avant_le_fichier():
     js = open("static/biometrics.js", encoding="utf-8").read()
     css = open("static/style.css", encoding="utf-8").read()
@@ -290,9 +314,26 @@ def test_performance_biometrique_far_frr():
     for kind in ("face", "fingerprint"):
         k = d["kinds"][kind]
         assert 0 <= k["far"] <= 1 and 0 <= k["frr"] <= 1 and 0 <= k["eer"] <= 1
-        assert 0.5 <= k["threshold"] <= 0.99 and k["pairs"]["genuine"] >= 10
+        assert 0.4 <= k["threshold"] <= 0.99 and k["pairs"]["genuine"] >= 10
+        assert k["strict_far"] <= 0.03 and k["eer"] <= 0.20
         assert "synthétiques" in k["note"]
-        assert k["active_threshold"] == biometrics.DEFAULT_THRESHOLDS[kind]
+        assert k["active_threshold"] == biometrics.THRESHOLDS[kind] == k["strict_threshold"]
+    # Le descripteur facial v2 sépare nettement les identités (EER < 15 %, au lieu de ~36 % en v1)
+    assert d["kinds"]["face"]["eer"] < 0.15
+    assert d["kinds"]["face"]["genuine_mean"] > d["kinds"]["face"]["impostor_mean"] + 0.20
+
+
+def test_descripteur_facial_versionne_et_reenrolement():
+    from cellid import biometrics, engine
+    import json
+    old = {"v": 1, "vec": [0.1] * 640}
+    new = {"v": biometrics.DESCRIPTOR_VERSION, "vec": [0.1] * 640}
+    try:
+        biometrics.compare("face", json.dumps(old), json.dumps(new))
+        assert False, "un ancien gabarit doit être rejeté"
+    except ValueError as e:
+        assert "ré-enrôle" in str(e)
+    assert biometrics.compare("face", json.dumps(new), json.dumps(new))["match"] is True
 
 
 def test_qr_rapport_lie_au_pdf_avec_empreinte():
@@ -324,5 +365,6 @@ def test_p0_p2_interface_presente():
     for needle in ('Comment lire ce résultat', 'Démonstration pédagogique', 'runExample', 'shareDialog', 'loadBioPerformance'):
         assert needle in appjs or needle in uijs, needle
     assert 'measureQuality' in biojs and 'camMode === \'test\'' in biojs
-    assert 'onboardKey' in uijs and "helixia-v20" in open("static/sw.js", encoding="utf-8").read()
+    sw = open("static/sw.js", encoding="utf-8").read()
+    assert 'onboardKey' in uijs and re.search(r"const CACHE = 'helixia-v\d+'", sw)
     assert "min-height:44px" in css

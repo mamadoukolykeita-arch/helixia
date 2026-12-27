@@ -558,13 +558,13 @@ async function loadBioPerformance() {
     const d = await api('/api/biometrics/performance');
     body.textContent = '';
     const t = el('table');
-    const hr = el('tr'); ['Modèle', 'Seuil actif', 'Seuil suggéré', 'FAR', 'FRR', 'EER'].forEach(x => hr.appendChild(el('th', '', x)));
+    const hr = el('tr'); ['Modèle', 'Seuil actif (FAR ≤ 3 %)', 'FAR actif', 'FRR actif', 'Seuil EER', 'EER'].forEach(x => hr.appendChild(el('th', '', x)));
     t.appendChild(hr);
     [['Visage', 'face'], ['Empreinte', 'fingerprint']].forEach(([name, kind]) => {
       const r = d.kinds?.[kind]; if (!r) return;
       const pct = x => (Number(x) * 100).toFixed(1).replace('.', ',') + ' %';
       const tr = el('tr');
-      [name, r.active_threshold, r.threshold, pct(r.far), pct(r.frr), pct(r.eer)].forEach(x => tr.appendChild(el('td', '', String(x))));
+      [name, r.active_threshold, pct(r.strict_far), pct(r.strict_frr), r.eer_threshold, pct(r.eer)].forEach(x => tr.appendChild(el('td', '', String(x))));
       t.appendChild(tr);
     });
     body.appendChild(t);
